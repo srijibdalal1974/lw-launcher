@@ -6574,7 +6574,14 @@ public class MainActivity extends Activity {
 
             @Override
             public List<AppInfo> getAllManageableApps() {
-                return !personalAppsList.isEmpty() ? new ArrayList<>(personalAppsList) : new ArrayList<>(appList);
+                List<AppInfo> out = new ArrayList<>();
+                List<AppInfo> source = !allLoadedApps.isEmpty() ? allLoadedApps : appList;
+                for (AppInfo a : source) {
+                    if (a != null && !a.isWorkProfile && !a.isPrivateProfile) {
+                        out.add(a);
+                    }
+                }
+                return out;
             }
 
             @Override

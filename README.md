@@ -49,8 +49,8 @@
 
 ## Signed v5.1 Release Outputs (`release/`)
 
-- `LW_Launcher_v5.1.apk` — `1,769,756 bytes` (`1.69 MB`) | SHA256: `562efd268aff223db0e2c7d00777e98cf6671224f4b3d95e7f593744878b46db`
-- `LW_Launcher_v5.1.aab` — `1,360,465 bytes` (`1.30 MB`) | SHA256: `5a6efefec6a7705237425956746d2cbf6fe78795e67d0fc48bb8b763f5789a48`
+- `LW_Launcher_v5.1.apk` — `1,769,756 bytes` (`1.69 MB`) | SHA256: `ab5ea3e554b12e7e33b65ea680c6aa027fd11ec2e06df8458f2f76e4aa8df78b`
+- `LW_Launcher_v5.1.aab` — `1,360,528 bytes` (`1.30 MB`) | SHA256: `26eb098bc8397066b99c3d41996d1284caf86f3e69b7121a43c0b21c12cf1f2d`
 
 ## Building from Source (Zero-Gradle)
 
