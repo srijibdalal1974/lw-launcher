@@ -1,12 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/popup_root"
-    android:layout_width="236dp"
+    android:layout_width="256dp"
     android:layout_height="wrap_content"
     android:background="@drawable/popup_menu_bg"
     android:orientation="vertical"
     android:padding="8dp"
     android:elevation="20dp">
+
+    <!-- NOTIFICATION PREVIEW CARD (DYNAMIC) -->
+    <LinearLayout
+        android:id="@+id/ll_popup_notification"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/card_rounded_bg"
+        android:visibility="gone" />
+
+    <!-- DYNAMIC APP SHORTCUTS (DYNAMIC) -->
+    <LinearLayout
+        android:id="@+id/ll_popup_shortcuts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone" />
 
     <!-- APP INFO -->
     <LinearLayout
@@ -132,6 +152,98 @@
             android:text="Remove from Home"
             android:textColor="@color/text_on_surface"
             android:textSize="15sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- APP WIDGETS (SHOWN IF APP PROVIDES WIDGETS) -->
+    <LinearLayout
+        android:id="@+id/popup_item_widgets"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/popup_item_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_widgets"
+            android:tint="@color/icon_on_surface" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="Widgets"
+            android:textColor="@color/text_on_surface"
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- HIDE / UNHIDE IN PRIVATE VAULT -->
+    <LinearLayout
+        android:id="@+id/popup_item_hide_vault"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/popup_item_bg"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/icon_on_surface" />
+
+        <TextView
+            android:id="@+id/popup_tv_hide_vault_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="Hide in Vault"
+            android:textColor="@color/text_on_surface"
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- CUSTOMIZE, SWIPE-UP GESTURE & BIOMETRIC LOCK -->
+    <LinearLayout
+        android:id="@+id/popup_item_customize"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/popup_item_bg"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_sparkle"
+            android:tint="@color/icon_on_surface" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="Customize, Gesture &amp; Lock"
+            android:textColor="@color/text_on_surface"
+            android:textSize="14sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 

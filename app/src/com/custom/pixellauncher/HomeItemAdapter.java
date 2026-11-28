@@ -1,6 +1,10 @@
 package com.custom.pixellauncher;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -10,7 +14,6 @@ import android.widget.BaseAdapter;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class HomeItemAdapter extends BaseAdapter {
@@ -18,8 +21,16 @@ public class HomeItemAdapter extends BaseAdapter {
     private final List<LauncherItem> items;
     private final LayoutInflater inflater;
     private int cellHeight = 0;
-    private int gridColumns = 9;
-    private int gridRows = 16;
+    private int gridColumns = 4;
+    private int gridRows = 5;
+    private boolean showNotificationDots = true;
+    private boolean useThemedIcons = false;
+    private float iconScale = 1.0f;
+    private float labelScale = 1.0f;
+    private boolean hideLabels = false;
+    private boolean twoLineLabels = false;
+    private boolean iconShadow = true;
+    private ColorMatrixColorFilter suspendedFilter;
 
     public HomeItemAdapter(Context context, List<LauncherItem> items) {
         this(context, items, 0);
@@ -30,6 +41,66 @@ public class HomeItemAdapter extends BaseAdapter {
         this.items = items;
         this.inflater = LayoutInflater.from(context);
         this.cellHeight = cellHeight;
+    }
+
+    public void setShowNotificationDots(boolean show) {
+        if (this.showNotificationDots != show) {
+            this.showNotificationDots = show;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setUseThemedIcons(boolean useThemed) {
+        if (this.useThemedIcons != useThemed) {
+            this.useThemedIcons = useThemed;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setIconScale(float scale) {
+        float clamped = Math.max(0.75f, Math.min(1.25f, scale));
+        if (Math.abs(this.iconScale - clamped) > 0.01f) {
+            this.iconScale = clamped;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setHideLabels(boolean hide) {
+        if (this.hideLabels != hide) {
+            this.hideLabels = hide;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setLabelScale(float scale) {
+        float clamped = Math.max(0.8f, Math.min(1.25f, scale));
+        if (Math.abs(this.labelScale - clamped) > 0.01f) {
+            this.labelScale = clamped;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setTwoLineLabels(boolean twoLines) {
+        if (this.twoLineLabels != twoLines) {
+            this.twoLineLabels = twoLines;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setIconShadow(boolean shadow) {
+        if (this.iconShadow != shadow) {
+            this.iconShadow = shadow;
+            notifyDataSetChanged();
+        }
+    }
+
+    private ColorMatrixColorFilter getSuspendedFilter() {
+        if (suspendedFilter == null) {
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(0f);
+            suspendedFilter = new ColorMatrixColorFilter(cm);
+        }
+        return suspendedFilter;
     }
 
     public void setCellHeight(int cellHeight) {
@@ -77,7 +148,9 @@ public class HomeItemAdapter extends BaseAdapter {
         if (convertView == null) {
             convertView = inflater.inflate(R.layout.item_app_grid, parent, false);
             holder = new ViewHolder();
+            holder.flIconContainer = convertView.findViewById(R.id.fl_icon_container);
             holder.ivIcon = convertView.findViewById(R.id.iv_app_icon);
+            holder.vDot = convertView.findViewById(R.id.v_notification_dot);
             holder.tvLabel = convertView.findViewById(R.id.tv_app_label);
             convertView.setTag(holder);
         } else {
@@ -98,7 +171,10 @@ public class HomeItemAdapter extends BaseAdapter {
         float density = context.getResources().getDisplayMetrics().density;
         int iconSize;
         float textSize;
-        if (gridColumns == 4) {
+        if (gridColumns <= 3) {
+            iconSize = Math.round(66 * density);
+            textSize = 13f;
+        } else if (gridColumns == 4) {
             iconSize = Math.round(60 * density);
             textSize = 12.5f;
         } else if (gridColumns == 5) {
@@ -109,44 +185,102 @@ public class HomeItemAdapter extends BaseAdapter {
             textSize = 8.5f;
         }
         if (cellHeight > 0 && gridColumns <= 5) {
-            int maxIcon = Math.round(cellHeight * 0.66f);
+            int maxIcon = Math.round(cellHeight * (hideLabels ? 0.78f : 0.66f));
             if (maxIcon > 0 && iconSize > maxIcon) {
                 iconSize = maxIcon;
             }
         }
+        iconSize = Math.max(Math.round(24 * density), Math.round(iconSize * iconScale));
+        if (cellHeight > 0 && iconSize > cellHeight - Math.round(4 * density)) {
+            iconSize = Math.max(Math.round(24 * density), cellHeight - Math.round(4 * density));
+        }
 
-        ViewGroup.LayoutParams iconLp = holder.ivIcon.getLayoutParams();
+        View sizeTarget = holder.flIconContainer != null ? holder.flIconContainer : holder.ivIcon;
+        ViewGroup.LayoutParams iconLp = sizeTarget.getLayoutParams();
         if (iconLp != null && (iconLp.width != iconSize || iconLp.height != iconSize)) {
             iconLp.width = iconSize;
             iconLp.height = iconSize;
-            holder.ivIcon.setLayoutParams(iconLp);
+            sizeTarget.setLayoutParams(iconLp);
         }
-        holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize);
-        holder.tvLabel.setMaxLines(1);
+        holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize * labelScale);
+        holder.tvLabel.setMaxLines((twoLineLabels && gridColumns <= 5) ? 2 : 1);
+        holder.tvLabel.setSingleLine(!twoLineLabels || gridColumns > 5);
+        if (iconShadow) {
+            holder.tvLabel.setShadowLayer(2.5f * density, 0f, 1f * density, 0xA6000000);
+            sizeTarget.setElevation(2f * density);
+        } else {
+            holder.tvLabel.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            sizeTarget.setElevation(0f);
+        }
 
         LauncherItem item = getItem(position);
+        convertView.animate().cancel();
         convertView.setVisibility(View.VISIBLE);
         convertView.setAlpha(1.0f);
+        convertView.setScaleX(1.0f);
+        convertView.setScaleY(1.0f);
+        convertView.setTranslationX(0f);
+        convertView.setTranslationY(0f);
         convertView.setBackground(null);
         if (item != null) {
-            holder.tvLabel.setVisibility(View.VISIBLE);
+            holder.tvLabel.setVisibility(hideLabels ? View.GONE : View.VISIBLE);
+            if (holder.flIconContainer != null) holder.flIconContainer.setVisibility(View.VISIBLE);
             holder.ivIcon.setVisibility(View.VISIBLE);
             holder.tvLabel.setText(item.getLabel());
-            holder.ivIcon.setImageDrawable(item.getIcon(context));
-            UiMotion.attachIconTouchSpring(convertView, holder.ivIcon);
+            holder.ivIcon.setImageDrawable(item.getIcon(context, useThemedIcons));
+            boolean paused = (item.type == LauncherItem.TYPE_APP && item.appInfo != null && item.appInfo.isSuspended);
+            holder.ivIcon.setColorFilter(paused ? getSuspendedFilter() : null);
+            holder.ivIcon.setAlpha(paused ? 0.55f : 1.0f);
+            bindNotificationDot(holder.vDot, item, density);
+            UiMotion.attachIconTouchSpring(convertView, sizeTarget);
         } else {
             holder.tvLabel.setVisibility(View.INVISIBLE);
+            if (holder.flIconContainer != null) holder.flIconContainer.setVisibility(View.INVISIBLE);
             holder.ivIcon.setVisibility(View.INVISIBLE);
-            holder.ivIcon.setScaleX(1.0f);
-            holder.ivIcon.setScaleY(1.0f);
+            holder.ivIcon.clearColorFilter();
+            holder.ivIcon.setAlpha(1.0f);
+            if (holder.vDot != null) holder.vDot.setVisibility(View.GONE);
+            sizeTarget.setScaleX(1.0f);
+            sizeTarget.setScaleY(1.0f);
             UiMotion.attachIconTouchSpring(convertView, null);
         }
 
         return convertView;
     }
 
+    private void bindNotificationDot(View dot, LauncherItem item, float density) {
+        if (dot == null) return;
+        int notifCount = 0;
+        if (showNotificationDots && PixelNotificationListener.isConnected()) {
+            if (item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
+                notifCount = PixelNotificationListener.getNotificationCount(
+                        context, item.appInfo.packageName, item.appInfo.userHandle);
+            } else if (item.type == LauncherItem.TYPE_FOLDER && item.folderInfo != null) {
+                for (AppInfo child : item.folderInfo.apps) {
+                    notifCount += PixelNotificationListener.getNotificationCount(
+                            context, child.packageName, child.userHandle);
+                }
+            } else if (item.type == LauncherItem.TYPE_SHORTCUT && item.shortcutPackage != null) {
+                notifCount = PixelNotificationListener.getNotificationCount(context, item.shortcutPackage, null);
+            }
+        }
+        if (notifCount > 0) {
+            boolean isNight = LauncherTheme.isNightMode(context);
+            GradientDrawable d = new GradientDrawable();
+            d.setShape(GradientDrawable.OVAL);
+            d.setColor(LauncherTheme.notificationDotColor(context, isNight));
+            d.setStroke(Math.max(1, Math.round(1.5f * density)), isNight ? 0xDD111316 : 0xEEFFFFFF);
+            dot.setBackground(d);
+            dot.setVisibility(View.VISIBLE);
+        } else {
+            dot.setVisibility(View.GONE);
+        }
+    }
+
     static class ViewHolder {
+        View flIconContainer;
         ImageView ivIcon;
+        View vDot;
         TextView tvLabel;
     }
 }

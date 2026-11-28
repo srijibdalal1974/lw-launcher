@@ -216,8 +216,7 @@ public class AppDrawerController {
         }
 
         float screenH = Math.max(1f, host.getScreenHeight());
-        float dragScale = (dragMode == DRAG_OPENING) ? 1.08f : 1.0f;
-        float newTransY = clamp(dragInitialTransY + (rawY - dragAnchorRawY) * dragScale, 0f, screenH);
+        float newTransY = clamp(dragInitialTransY + (rawY - dragAnchorRawY), 0f, screenH);
         applyTransitionForTranslationY(newTransY, screenH);
         return true;
     }
@@ -235,7 +234,7 @@ public class AppDrawerController {
         appDrawer.requestFocus();
         homeScreen.setVisibility(View.VISIBLE);
         enableHardwareLayers(true);
-        float startTransY = clamp(screenH + (currentEv.getRawY() - dragAnchorRawY) * 1.08f, 0f, screenH);
+        float startTransY = clamp(screenH + (currentEv.getRawY() - dragAnchorRawY), 0f, screenH);
         applyTransitionForTranslationY(startTransY, screenH);
 
         host.onDrawerDragStarted();
@@ -436,12 +435,12 @@ public class AppDrawerController {
     private void applyTransitionForTranslationY(float transY, float screenH) {
         appDrawer.setTranslationY(transY);
         float openFraction = clamp(1f - (transY / Math.max(1f, screenH)), 0f, 1f);
-        appDrawer.setAlpha(clamp(0.45f + 0.55f * Math.min(1f, openFraction * 2.0f), 0f, 1f));
+        appDrawer.setAlpha(clamp((openFraction - 0.03f) / 0.25f, 0f, 1f));
 
-        float homeScale = 1.0f - (0.055f * openFraction);
+        float homeScale = 1.0f - (0.048f * openFraction);
         homeScreen.setScaleX(homeScale);
         homeScreen.setScaleY(homeScale);
-        homeScreen.setAlpha(1.0f - (0.28f * openFraction));
+        homeScreen.setAlpha(1.0f - (0.24f * openFraction));
         UiMotion.setBackdropBlurDp(homeScreen, 26f * openFraction);
         host.onDrawerOpenFractionChanged(openFraction);
     }
@@ -460,7 +459,8 @@ public class AppDrawerController {
     }
 
     private void resetDrawerSearchAndScrollTop() {
-        if (gvApps != null) {
+        boolean rememberPos = appDrawer != null && LawnchairPrefsHelper.isDrawerRememberPosition(appDrawer.getContext());
+        if (gvApps != null && !rememberPos) {
             gvApps.setSelection(0);
         }
         if (etDrawerSearch != null) {

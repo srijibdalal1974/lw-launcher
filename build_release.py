@@ -45,7 +45,7 @@ def get_sha256(filepath):
 
 def main():
     print("=" * 60)
-    print("  LW Launcher v4.0.1 - Production Release Build Pipeline")
+    print("  LW Launcher v5.1 - Production Release Build Pipeline")
     print("  Outputting Signed .AAB (Google Play) & Signed .APK")
     print("=" * 60)
 
@@ -99,7 +99,7 @@ def main():
     r_java = os.path.join(gen_dir, "com", "custom", "pixellauncher", "R.java")
     java_sources = os.path.join(WORKSPACE, "app", "src", "com", "custom", "pixellauncher", "*.java")
     run_cmd(
-        f'"{JAVAC}" -source 1.8 -target 1.8 -cp "{ANDROID_JAR}" -d "{classes_dir}" "{r_java}" {java_sources}',
+        f'"{JAVAC}" -encoding UTF-8 -source 1.8 -target 1.8 -cp "{ANDROID_JAR}" -d "{classes_dir}" "{r_java}" {java_sources}',
         "Compile Java Sources"
     )
 
@@ -185,23 +185,29 @@ def main():
     )
 
     # Produce versioned assets
-    aab_v400_path = os.path.join(release_dir, "LW_Launcher_v4.0.1.aab")
-    apk_v400_path = os.path.join(release_dir, "LW_Launcher_v4.0.1.apk")
-    shutil.copy2(aab_path, aab_v400_path)
-    shutil.copy2(apk_path, apk_v400_path)
+    aab_v51_path = os.path.join(release_dir, "LW_Launcher_v5.1.aab")
+    apk_v51_path = os.path.join(release_dir, "LW_Launcher_v5.1.apk")
+    shutil.copy2(aab_path, aab_v51_path)
+    shutil.copy2(apk_path, apk_v51_path)
 
-    # Deliver to Downloads directories
+    # Deliver directly to Downloads root and Downloads release subfolders
+    downloads_root = r"C:\Users\sriji\Downloads"
+    os.makedirs(downloads_root, exist_ok=True)
+    shutil.copy2(aab_v51_path, os.path.join(downloads_root, "LW_Launcher_v5.1.aab"))
+    shutil.copy2(apk_v51_path, os.path.join(downloads_root, "LW_Launcher_v5.1.apk"))
+    print(f"[OK] Delivered v5.1 release files directly to {downloads_root}")
+
     download_dirs = [
         r"C:\Users\sriji\Downloads\LW_Launcher",
-        r"C:\Users\sriji\Downloads\lw laucher v4.0.1",
+        r"C:\Users\sriji\Downloads\lw launcher v5.1",
     ]
     for d in download_dirs:
         os.makedirs(d, exist_ok=True)
         shutil.copy2(aab_path, os.path.join(d, "LW_Launcher.aab"))
         shutil.copy2(apk_path, os.path.join(d, "LW_Launcher.apk"))
-        shutil.copy2(aab_v400_path, os.path.join(d, "LW_Launcher_v4.0.1.aab"))
-        shutil.copy2(apk_v400_path, os.path.join(d, "LW_Launcher_v4.0.1.apk"))
-        print(f"[OK] Delivered v4.0.1 release assets to {d}")
+        shutil.copy2(aab_v51_path, os.path.join(d, "LW_Launcher_v5.1.aab"))
+        shutil.copy2(apk_v51_path, os.path.join(d, "LW_Launcher_v5.1.apk"))
+        print(f"[OK] Delivered v5.1 release assets to {d}")
 
     # Summary
     aab_size = os.path.getsize(aab_path)

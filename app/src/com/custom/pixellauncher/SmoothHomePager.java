@@ -29,11 +29,16 @@ public class SmoothHomePager extends HorizontalScrollView {
         int getPageCount();
     }
 
+    public interface OnLeftEdgeFeedListener {
+        boolean isLeftFeedEnabled();
+        void onLeftFeedDragProgress(float dragPx);
+        void onLeftFeedDragRelease(float velocityX, float dragPx);
+    }
+
     private static final TimeInterpolator QUINTIC_EASE_OUT = new TimeInterpolator() {
         @Override
         public float getInterpolation(float t) {
-            t -= 1.0f;
-            return t * t * t * t * t + 1.0f;
+            return (float) (1.0 - Math.pow(1.0 - t, 4.2));
         }
     };
 
@@ -55,6 +60,18 @@ public class SmoothHomePager extends HorizontalScrollView {
     private ValueAnimator snapAnimator;
     private OnPageSnapListener onPageSnapListener;
     private PagingMetricsProvider metricsProvider;
+    private OnLeftEdgeFeedListener leftFeedListener;
+    private float leftFeedDragPx = 0f;
+    private boolean isDraggingLeftFeed = false;
+    private boolean infiniteScrollEnabled = false;
+
+    public void setInfiniteScrollEnabled(boolean enabled) {
+        this.infiniteScrollEnabled = enabled;
+    }
+
+    public void setOnLeftEdgeFeedListener(OnLeftEdgeFeedListener listener) {
+        this.leftFeedListener = listener;
+    }
 
     public SmoothHomePager(Context context) {
         super(context);
@@ -74,9 +91,9 @@ public class SmoothHomePager extends HorizontalScrollView {
     private void init(Context context) {
         ViewConfiguration vc = ViewConfiguration.get(context);
         touchSlop = vc.getScaledTouchSlop();
-        minFlingVelocity = Math.max(vc.getScaledMinimumFlingVelocity() * 2, 220);
+        minFlingVelocity = Math.max(vc.getScaledMinimumFlingVelocity() * 3, 460);
         maxFlingVelocity = vc.getScaledMaximumFlingVelocity();
-        maxOverscrollPx = 26f * context.getResources().getDisplayMetrics().density;
+        maxOverscrollPx = 28f * context.getResources().getDisplayMetrics().density;
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
     }
@@ -135,6 +152,13 @@ public class SmoothHomePager extends HorizontalScrollView {
         this.dragBlocked = blocked;
         if (blocked) {
             isPaging = false;
+            if (isDraggingLeftFeed) {
+                isDraggingLeftFeed = false;
+                leftFeedDragPx = 0f;
+                if (leftFeedListener != null) {
+                    leftFeedListener.onLeftFeedDragRelease(-500f, 0f);
+                }
+            }
             recycleVelocityTracker();
         }
     }
@@ -291,7 +315,8 @@ public class SmoothHomePager extends HorizontalScrollView {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (dragBlocked || getResolvedPageCount() <= 1) {
+        boolean singlePageLeftFeed = (getResolvedPageCount() <= 1 && leftFeedListener != null && leftFeedListener.isLeftFeedEnabled());
+        if (dragBlocked || (getResolvedPageCount() <= 1 && !singlePageLeftFeed)) {
             isPaging = false;
             return false;
         }
@@ -306,14 +331,20 @@ public class SmoothHomePager extends HorizontalScrollView {
                 downScrollX = getScrollX();
                 startPage = clampPage(Math.round((float) downScrollX / getResolvedPageWidth()));
                 isPaging = false;
+                isDraggingLeftFeed = false;
+                leftFeedDragPx = 0f;
                 initOrResetVelocityTracker(ev);
                 break;
 
             case MotionEvent.ACTION_MOVE:
                 addMovementToTracker(ev);
-                float dx = Math.abs(ev.getX() - downX);
+                float rawDx = ev.getX() - downX;
+                float dx = Math.abs(rawDx);
                 float dy = Math.abs(ev.getY() - downY);
                 if (dx > touchSlop && dx > dy * 0.85f) {
+                    if (singlePageLeftFeed && rawDx < 0) {
+                        return false;
+                    }
                     isPaging = true;
                     lastMoveX = ev.getX();
                     setPagesHardwareLayer(true);
@@ -331,6 +362,8 @@ public class SmoothHomePager extends HorizontalScrollView {
                 boolean movedOnEnd = (action == MotionEvent.ACTION_UP)
                         && (Math.hypot(endDx, endDy) > touchSlop);
                 isPaging = false;
+                isDraggingLeftFeed = false;
+                leftFeedDragPx = 0f;
                 recycleVelocityTracker();
                 setPagesHardwareLayer(false);
                 if (movedOnEnd) {
@@ -343,7 +376,8 @@ public class SmoothHomePager extends HorizontalScrollView {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
-        if (dragBlocked || getResolvedPageCount() <= 1) {
+        boolean singlePageLeftFeed = (getResolvedPageCount() <= 1 && leftFeedListener != null && leftFeedListener.isLeftFeedEnabled());
+        if (dragBlocked || (getResolvedPageCount() <= 1 && !singlePageLeftFeed)) {
             isPaging = false;
             return false;
         }
@@ -358,6 +392,8 @@ public class SmoothHomePager extends HorizontalScrollView {
                 downScrollX = getScrollX();
                 startPage = clampPage(Math.round((float) downScrollX / getResolvedPageWidth()));
                 isPaging = false;
+                isDraggingLeftFeed = false;
+                leftFeedDragPx = 0f;
                 initOrResetVelocityTracker(ev);
                 return true;
 
@@ -365,9 +401,13 @@ public class SmoothHomePager extends HorizontalScrollView {
                 addMovementToTracker(ev);
                 float x = ev.getX();
                 if (!isPaging) {
-                    float dx = Math.abs(x - downX);
+                    float rawDx = x - downX;
+                    float dx = Math.abs(rawDx);
                     float dy = Math.abs(ev.getY() - downY);
-                    if (dx > touchSlop && dx > dy * 1.05f) {
+                    if (dx > touchSlop && dx > dy * 0.85f) {
+                        if (singlePageLeftFeed && rawDx < 0) {
+                            return false;
+                        }
                         isPaging = true;
                         lastMoveX = x;
                         setPagesHardwareLayer(true);
@@ -383,6 +423,17 @@ public class SmoothHomePager extends HorizontalScrollView {
                     int maxScrollX = Math.max(0, (getResolvedPageCount() - 1) * pageW);
                     int curX = getScrollX();
 
+                    if (isDraggingLeftFeed) {
+                        leftFeedDragPx = Math.max(0f, Math.min(pageW, leftFeedDragPx - deltaX));
+                        if (leftFeedListener != null) {
+                            leftFeedListener.onLeftFeedDragProgress(leftFeedDragPx);
+                        }
+                        if (leftFeedDragPx <= 0.5f && deltaX > 0) {
+                            isDraggingLeftFeed = false;
+                        }
+                        return true;
+                    }
+
                     if (overscrollPx > 0.5f && deltaX > 0) {
                         float nextOver = Math.max(0f, overscrollPx - deltaX);
                         applyOverscrollTranslation(nextOver);
@@ -396,8 +447,14 @@ public class SmoothHomePager extends HorizontalScrollView {
                     int rawNextX = Math.round(curX + deltaX);
                     if (rawNextX < 0) {
                         scrollTo(0, 0);
-                        float over = Math.min(maxOverscrollPx, overscrollPx + (-rawNextX) * 0.28f);
-                        applyOverscrollTranslation(over);
+                        if (leftFeedListener != null && leftFeedListener.isLeftFeedEnabled()) {
+                            isDraggingLeftFeed = true;
+                            leftFeedDragPx = Math.max(0f, Math.min(pageW, -rawNextX));
+                            leftFeedListener.onLeftFeedDragProgress(leftFeedDragPx);
+                        } else {
+                            float over = Math.min(maxOverscrollPx, overscrollPx + (-rawNextX) * 0.28f);
+                            applyOverscrollTranslation(over);
+                        }
                     } else if (rawNextX > maxScrollX) {
                         scrollTo(maxScrollX, 0);
                         float over = Math.max(-maxOverscrollPx, overscrollPx - (rawNextX - maxScrollX) * 0.28f);
@@ -418,11 +475,42 @@ public class SmoothHomePager extends HorizontalScrollView {
                     velocityTracker.computeCurrentVelocity(1000, maxFlingVelocity);
                     vx = velocityTracker.getXVelocity();
                 }
+                if (isDraggingLeftFeed) {
+                    float finalDrag = leftFeedDragPx;
+                    isDraggingLeftFeed = false;
+                    leftFeedDragPx = 0f;
+                    isPaging = false;
+                    recycleVelocityTracker();
+                    setPagesHardwareLayer(false);
+                    if (leftFeedListener != null) {
+                        leftFeedListener.onLeftFeedDragRelease(vx, finalDrag);
+                    }
+                    return true;
+                }
+                float boundaryOver = overscrollPx;
                 boolean hadOverscroll = Math.abs(overscrollPx) > 0.5f;
                 releaseOverscrollSpring();
                 boolean wasPaging = isPaging || getScrollX() != startPage * getResolvedPageWidth();
                 isPaging = false;
                 recycleVelocityTracker();
+                int count = getResolvedPageCount();
+                if (hadOverscroll && infiniteScrollEnabled && count > 1) {
+                    if (startPage == count - 1 && (boundaryOver < -(maxOverscrollPx * 0.35f) || vx <= -minFlingVelocity)) {
+                        if (onPageSnapListener != null) {
+                            onPageSnapListener.onSnapToPage(0, vx);
+                        } else {
+                            smoothScrollToPage(0, vx);
+                        }
+                        return true;
+                    } else if (startPage == 0 && (boundaryOver > (maxOverscrollPx * 0.35f) || vx >= minFlingVelocity)) {
+                        if (onPageSnapListener != null) {
+                            onPageSnapListener.onSnapToPage(count - 1, vx);
+                        } else {
+                            smoothScrollToPage(count - 1, vx);
+                        }
+                        return true;
+                    }
+                }
                 if (wasPaging && !hadOverscroll) {
                     int targetPage = resolveTargetPage(vx);
                     if (onPageSnapListener != null) {
@@ -457,11 +545,15 @@ public class SmoothHomePager extends HorizontalScrollView {
                         : (int) Math.ceil((float) curScroll / pageW);
             }
         } else {
-            if (deltaScroll <= -(pageW * 0.22f)) {
+            if (deltaScroll <= -(pageW * 0.28f)) {
                 targetPage = startPage - 1;
-            } else if (deltaScroll >= (pageW * 0.22f)) {
+            } else if (deltaScroll >= (pageW * 0.28f)) {
                 targetPage = startPage + 1;
             }
+        }
+        if (infiniteScrollEnabled && count > 1) {
+            if (targetPage < 0) return count - 1;
+            if (targetPage >= count) return 0;
         }
         return Math.max(0, Math.min(count - 1, targetPage));
     }

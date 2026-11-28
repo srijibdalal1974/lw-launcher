@@ -3,56 +3,75 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/card_rounded_bg"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:padding="10dp"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:padding="14dp"
     android:layout_marginTop="4dp"
-    android:layout_marginBottom="4dp"
+    android:layout_marginBottom="6dp"
     android:clickable="true"
     android:focusable="true">
 
-    <ImageView
-        android:id="@+id/iv_widget_entry_preview"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_widgets" />
-
-    <LinearLayout
-        android:layout_width="0dp"
+    <!-- LIVE OR THUMBNAIL WIDGET PREVIEW SLOT -->
+    <FrameLayout
+        android:id="@+id/fl_widget_preview_host"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:layout_marginStart="12dp">
+        android:minHeight="90dp"
+        android:padding="12dp"
+        android:layout_marginBottom="10dp"
+        android:gravity="center">
+
+        <ImageView
+            android:id="@+id/iv_widget_entry_preview"
+            android:layout_width="match_parent"
+            android:layout_height="110dp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widgets" />
+    </FrameLayout>
+
+    <!-- METADATA HEADER: TITLE + CELL SPAN BADGE -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
         <TextView
             android:id="@+id/tv_widget_entry_label"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="Widget Label"
             android:textColor="@color/text_on_surface"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:singleLine="true"
+            android:ellipsize="end" />
 
         <TextView
             android:id="@+id/tv_widget_entry_dimensions"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/pill_inactive_bg"
             android:text="2 × 2"
-            android:textColor="@color/text_on_surface_secondary"
-            android:textSize="11sp" />
+            android:textSize="11.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:layout_marginStart="8dp" />
     </LinearLayout>
 
+    <!-- OPTIONAL WIDGET DESCRIPTION (ANDROID 12+) -->
     <TextView
-        android:id="@+id/btn_widget_entry_add"
-        android:layout_width="wrap_content"
+        android:id="@+id/tv_widget_entry_desc"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/pill_active_bg"
-        android:text="Add"
-        android:textColor="#FFFFFF"
         android:textSize="12sp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp" />
+        android:layout_marginTop="4dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:visibility="gone" />
 </LinearLayout>

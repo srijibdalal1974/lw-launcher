@@ -116,86 +116,168 @@
                 android:layout_marginBottom="4dp"
                 android:orientation="horizontal"
                 android:gravity="center"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:weightSum="5">
 
                 <FrameLayout
                     android:id="@+id/dock_slot_0"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1">
-                    <ImageView
-                        android:id="@+id/dock_iv_0"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:layout_width="60dp"
                         android:layout_height="60dp"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:background="@drawable/item_app_ripple"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <ImageView
+                            android:id="@+id/dock_iv_0"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="fitCenter"
+                            android:background="@drawable/item_app_ripple"
+                            android:clickable="true"
+                            android:focusable="true" />
+                        <View
+                            android:id="@+id/dock_dot_0"
+                            android:layout_width="11dp"
+                            android:layout_height="11dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="1dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/dock_slot_1"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1">
-                    <ImageView
-                        android:id="@+id/dock_iv_1"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:layout_width="60dp"
                         android:layout_height="60dp"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:background="@drawable/item_app_ripple"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <ImageView
+                            android:id="@+id/dock_iv_1"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="fitCenter"
+                            android:background="@drawable/item_app_ripple"
+                            android:clickable="true"
+                            android:focusable="true" />
+                        <View
+                            android:id="@+id/dock_dot_1"
+                            android:layout_width="11dp"
+                            android:layout_height="11dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="1dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/dock_slot_2"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1">
-                    <ImageView
-                        android:id="@+id/dock_iv_2"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:layout_width="60dp"
                         android:layout_height="60dp"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:background="@drawable/item_app_ripple"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <ImageView
+                            android:id="@+id/dock_iv_2"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="fitCenter"
+                            android:background="@drawable/item_app_ripple"
+                            android:clickable="true"
+                            android:focusable="true" />
+                        <View
+                            android:id="@+id/dock_dot_2"
+                            android:layout_width="11dp"
+                            android:layout_height="11dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="1dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/dock_slot_3"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1">
-                    <ImageView
-                        android:id="@+id/dock_iv_3"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:layout_width="60dp"
                         android:layout_height="60dp"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:background="@drawable/item_app_ripple"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <ImageView
+                            android:id="@+id/dock_iv_3"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="fitCenter"
+                            android:background="@drawable/item_app_ripple"
+                            android:clickable="true"
+                            android:focusable="true" />
+                        <View
+                            android:id="@+id/dock_dot_3"
+                            android:layout_width="11dp"
+                            android:layout_height="11dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="1dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/dock_slot_4"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1">
-                    <ImageView
-                        android:id="@+id/dock_iv_4"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <FrameLayout
                         android:layout_width="60dp"
                         android:layout_height="60dp"
                         android:layout_gravity="center"
-                        android:scaleType="fitCenter"
-                        android:background="@drawable/item_app_ripple"
-                        android:clickable="true"
-                        android:focusable="true" />
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+                        <ImageView
+                            android:id="@+id/dock_iv_4"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="fitCenter"
+                            android:background="@drawable/item_app_ripple"
+                            android:clickable="true"
+                            android:focusable="true" />
+                        <View
+                            android:id="@+id/dock_dot_4"
+                            android:layout_width="11dp"
+                            android:layout_height="11dp"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="1dp"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </FrameLayout>
             </LinearLayout>
 
@@ -247,9 +329,9 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:padding="7dp"
-                        android:src="@drawable/ic_search"
+                        android:src="@drawable/ic_sparkle"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="Search" />
+                        android:contentDescription="Gemini" />
 
                     <ImageView
                         android:id="@+id/btn_voice_search"
@@ -358,6 +440,17 @@
             </FrameLayout>
 
             <ImageView
+                android:id="@+id/btn_drawer_gemini"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:src="@drawable/ic_sparkle"
+                android:padding="7dp"
+                android:background="@drawable/popup_item_bg"
+                android:contentDescription="Gemini"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <ImageView
                 android:id="@+id/btn_drawer_mic"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
@@ -443,25 +536,177 @@
                 android:paddingBottom="6dp">
 
                 <LinearLayout
+                    android:id="@+id/ll_drawer_profile_tabs"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="8dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btn_tab_personal"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Personal"
+                        android:textSize="13sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:layout_marginEnd="6dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btn_tab_work"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Work"
+                        android:textSize="13sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:layout_marginEnd="6dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/btn_tab_private"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="🔒 Private"
+                        android:textSize="13sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_work_profile_banner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginEnd="20dp"
+                    android:layout_marginBottom="8dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:background="@drawable/card_rounded_bg"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tv_work_profile_status"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Work profile active"
+                        android:textColor="@color/text_on_surface"
+                        android:textSize="13sp"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:id="@+id/btn_toggle_work_pause"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Pause"
+                        android:textSize="12sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="5dp"
+                        android:paddingBottom="5dp"
+                        android:clickable="true"
+                        android:focusable="true" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_drawer_predictions_header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Recent &amp; suggested"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/text_on_surface_secondary"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:visibility="gone" />
+
+                <LinearLayout
                     android:id="@+id/ll_drawer_predictions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:paddingStart="12dp"
                     android:paddingEnd="16dp"
+                    android:paddingBottom="2dp"
                     android:weightSum="4" />
+
+                <!-- SMART APP CATEGORIES CHIPS -->
+                <HorizontalScrollView
+                    android:id="@+id/hsv_drawer_categories"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:overScrollMode="never"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="2dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:clipToPadding="false">
+
+                    <LinearLayout
+                        android:id="@+id/ll_drawer_categories"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <!-- CUSTOM APP DRAWER FOLDERS BAR -->
+                <HorizontalScrollView
+                    android:id="@+id/hsv_drawer_folders"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:overScrollMode="never"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="2dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:clipToPadding="false"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/ll_drawer_folders"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <TextView
                     android:id="@+id/tv_drawer_all_apps_header"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="All apps"
-                    android:gravity="center"
-                    android:textSize="13.5sp"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:textSize="12.5sp"
                     android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/text_on_surface"
+                    android:textColor="@color/text_on_surface_secondary"
                     android:paddingTop="8dp"
-                    android:paddingBottom="6dp" />
+                    android:paddingBottom="4dp" />
             </LinearLayout>
 
             <!-- PIXEL UNIFIED SEARCH RESULTS VIEW (APPS + WEB SEARCH SUGGESTIONS + PLAY STORE) -->
@@ -655,6 +900,7 @@
                 android:overScrollMode="never">
 
                 <LinearLayout
+                    android:id="@+id/ll_wallpaper_cards"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -686,41 +932,126 @@
                             android:src="@drawable/ic_check_circle" />
                     </FrameLayout>
 
-                    <!-- Theme Card 2 -->
+                    <!-- Device Wallpaper Card 2 -->
                     <FrameLayout
                         android:id="@+id/card_wallpaper_theme1"
                         android:layout_width="58dp"
                         android:layout_height="108dp"
-                        android:background="@drawable/wallpaper_card_2_bg"
+                        android:background="@drawable/wallpaper_card_selected"
+                        android:padding="1dp"
                         android:layout_marginEnd="10dp"
                         android:clickable="true"
-                        android:focusable="true" />
+                        android:focusable="true">
 
-                    <!-- Theme Card 3 -->
+                        <ImageView
+                            android:id="@+id/iv_wallpaper_thumb_1"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop" />
+                    </FrameLayout>
+
+                    <!-- Device Wallpaper Card 3 -->
                     <FrameLayout
                         android:id="@+id/card_wallpaper_theme2"
                         android:layout_width="58dp"
                         android:layout_height="108dp"
-                        android:background="@drawable/wallpaper_card_3_bg"
+                        android:background="@drawable/wallpaper_card_selected"
+                        android:padding="1dp"
                         android:layout_marginEnd="10dp"
                         android:clickable="true"
-                        android:focusable="true" />
+                        android:focusable="true">
 
-                    <!-- Theme Card 4 -->
+                        <ImageView
+                            android:id="@+id/iv_wallpaper_thumb_2"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop" />
+                    </FrameLayout>
+
+                    <!-- Device Wallpaper Card 4 -->
                     <FrameLayout
                         android:id="@+id/card_wallpaper_theme3"
                         android:layout_width="58dp"
                         android:layout_height="108dp"
-                        android:background="@drawable/wallpaper_card_4_bg"
+                        android:background="@drawable/wallpaper_card_selected"
+                        android:padding="1dp"
                         android:layout_marginEnd="4dp"
                         android:clickable="true"
-                        android:focusable="true" />
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/iv_wallpaper_thumb_3"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop" />
+                    </FrameLayout>
                 </LinearLayout>
             </HorizontalScrollView>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="6dp" />
+
+            <!-- FOCUS MODE QUICK SWITCHER -->
+            <LinearLayout
+                android:id="@+id/ll_panel_focus_modes"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:orientation="horizontal"
+                android:weightSum="4"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:id="@+id/panel_mode_standard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Standard"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:layout_marginEnd="4dp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/panel_mode_work"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Work"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:layout_marginEnd="4dp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/panel_mode_evening"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Evening"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:layout_marginEnd="4dp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/panel_mode_travel"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="Travel"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
 
             <!-- ACTION 1: Wallpaper and style -->
             <LinearLayout

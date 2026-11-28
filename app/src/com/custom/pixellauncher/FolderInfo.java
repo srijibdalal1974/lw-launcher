@@ -3,7 +3,11 @@ package com.custom.pixellauncher;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
@@ -13,47 +17,171 @@ import java.util.List;
 public class FolderInfo {
     public String id;
     public String name;
+    public boolean coverMode = false;
     public final List<AppInfo> apps = new ArrayList<>();
+
+    private transient Drawable cachedComposedIcon;
+    private transient int cachedIconKey;
 
     public FolderInfo(String id, String name) {
         this.id = id;
         this.name = name != null ? name : "Folder";
     }
 
+    public void invalidateIconCache() {
+        cachedComposedIcon = null;
+        cachedIconKey = 0;
+    }
+
+    private int computeIconCacheKey(boolean useThemedIcons, boolean isNight, int style, int shapeMode, int wallSeed, int previewGrid, int bgPct) {
+        int h = (useThemedIcons ? 1 : 0);
+        h = 31 * h + (isNight ? 1 : 0);
+        h = 31 * h + style;
+        h = 31 * h + shapeMode;
+        h = 31 * h + wallSeed;
+        h = 31 * h + previewGrid;
+        h = 31 * h + bgPct;
+        h = 31 * h + (coverMode ? 1 : 0);
+        h = 31 * h + apps.size();
+        int maxMini = (previewGrid == 3) ? 9 : 4;
+        int previewCount = coverMode ? Math.min(1, apps.size()) : Math.min(maxMini, apps.size());
+        for (int i = 0; i < previewCount; i++) {
+            AppInfo a = apps.get(i);
+            if (a != null) {
+                h = 31 * h + a.packageName.hashCode();
+                h = 31 * h + a.activityName.hashCode();
+                Drawable disp = a.getDisplayIcon(useThemedIcons);
+                h = 31 * h + (disp != null ? System.identityHashCode(disp) : 0);
+            }
+        }
+        return h;
+    }
+
     public Drawable createIcon(Context context) {
+        return createIcon(context, false);
+    }
+
+    public Drawable createIcon(Context context, boolean useThemedIcons) {
+        if (context == null) return null;
+        boolean isNight = LauncherTheme.isNightMode(context);
+        int style = LauncherTheme.getActiveSurfaceStyle(context);
+        int shapeMode = getSavedIconShape(context);
+        int wallSeed = LauncherTheme.getApi30WallpaperSeed(context);
+        int previewGrid = LawnchairPrefsHelper.getFolderPreviewGrid(context);
+        int bgPct = LawnchairPrefsHelper.getFolderBgOpacityPct(context);
+        int key = computeIconCacheKey(useThemedIcons, isNight, style, shapeMode, wallSeed, previewGrid, bgPct);
+        if (cachedComposedIcon != null && cachedIconKey == key) {
+            return cachedComposedIcon;
+        }
+
         int size = 192;
         int pad = 2;
-        float center = size * 0.5f;
-        float radius = center - pad;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
 
-        boolean isNight = LauncherTheme.isNightMode(context);
+        Path platePath = IconNormalizer.buildShapePath(pad, size - pad, shapeMode);
+
         Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bgPaint.setColor(isNight ? 0xB824282E : 0xD8ECF1F8);
-        canvas.drawCircle(center, center, radius, bgPaint);
+        int plateColor;
+        if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
+            plateColor = isNight ? 0x7A1E2836 : 0xB8F0F6FF;
+        } else if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
+            plateColor = LauncherTheme.amoledSurfaceColor(isNight, 0xEA000000, 0xF5FFFFFF);
+        } else {
+            plateColor = isNight ? 0xB824282E : 0xD8ECF1F8;
+        }
+        if (bgPct < 100) {
+            int scaledA = Math.round(Color.alpha(plateColor) * (bgPct / 100f));
+            plateColor = Color.argb(scaledA, Color.red(plateColor), Color.green(plateColor), Color.blue(plateColor));
+        }
+        bgPaint.setColor(plateColor);
+        canvas.drawPath(platePath, bgPaint);
 
         Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(2.2f);
-        borderPaint.setColor(isNight ? 0x33FFFFFF : 0x26000000);
-        canvas.drawCircle(center, center, radius - 1.1f, borderPaint);
+        borderPaint.setStrokeWidth(style == LauncherTheme.SURFACE_LIQUID_GLASS ? 3.2f : 2.2f);
+        if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
+            borderPaint.setColor(isNight ? 0x58FFFFFF : 0x99FFFFFF);
+        } else if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
+            borderPaint.setColor(isNight ? 0x44FFFFFF : 0x26000000);
+        } else {
+            borderPaint.setColor(isNight ? 0x33FFFFFF : 0x26000000);
+        }
+        Path strokePath = IconNormalizer.buildShapePath(pad + 1.2f, size - pad - 1.2f, shapeMode);
+        canvas.drawPath(strokePath, borderPaint);
 
-        int miniSize = 62;
-        int[][] offsets = {
-                {26, 26}, {104, 26},
-                {26, 104}, {104, 104}
-        };
+        Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-        int count = Math.min(apps.size(), 4);
-        for (int i = 0; i < count; i++) {
-            Drawable d = apps.get(i).icon;
-            if (d != null) {
-                d.setBounds(offsets[i][0], offsets[i][1], offsets[i][0] + miniSize, offsets[i][1] + miniSize);
-                d.draw(canvas);
+        if (coverMode && !apps.isEmpty()) {
+            Drawable cover = apps.get(0).getDisplayIcon(useThemedIcons);
+            drawMiniIcon(canvas, cover, 14, 14, size - 14, size - 14, bmpPaint);
+            // Subtle stack/cover badge in bottom-right corner
+            Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            badgeBg.setColor(LauncherTheme.accentPrimary(context, isNight));
+            canvas.drawCircle(size - 28f, size - 28f, 18f, badgeBg);
+            Paint badgeStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            badgeStroke.setStyle(Paint.Style.STROKE);
+            badgeStroke.setStrokeWidth(3f);
+            badgeStroke.setColor(isNight ? 0xFF101214 : Color.WHITE);
+            canvas.drawCircle(size - 28f, size - 28f, 18f, badgeStroke);
+            Drawable out = new BitmapDrawable(context.getResources(), bitmap);
+            cachedComposedIcon = out;
+            cachedIconKey = key;
+            return out;
+        }
+
+        if (previewGrid == 3) {
+            int miniSize = 42;
+            int[] cols = {24, 75, 126};
+            int count = Math.min(apps.size(), 9);
+            for (int i = 0; i < count; i++) {
+                Drawable d = apps.get(i).getDisplayIcon(useThemedIcons);
+                int r = i / 3;
+                int c = i % 3;
+                drawMiniIcon(canvas, d, cols[c], cols[r], cols[c] + miniSize, cols[r] + miniSize, bmpPaint);
+            }
+        } else {
+            int miniSize = 62;
+            int[][] offsets = {
+                    {26, 26}, {104, 26},
+                    {26, 104}, {104, 104}
+            };
+
+            int count = Math.min(apps.size(), 4);
+            for (int i = 0; i < count; i++) {
+                Drawable d = apps.get(i).getDisplayIcon(useThemedIcons);
+                drawMiniIcon(canvas, d, offsets[i][0], offsets[i][1], offsets[i][0] + miniSize, offsets[i][1] + miniSize, bmpPaint);
             }
         }
 
-        return new BitmapDrawable(context.getResources(), bitmap);
+        Drawable out = new BitmapDrawable(context.getResources(), bitmap);
+        cachedComposedIcon = out;
+        cachedIconKey = key;
+        return out;
+    }
+
+    private static void drawMiniIcon(Canvas canvas, Drawable d, int l, int t, int r, int b, Paint bmpPaint) {
+        if (d == null) return;
+        if (d instanceof BitmapDrawable) {
+            Bitmap bmp = ((BitmapDrawable) d).getBitmap();
+            if (bmp != null && !bmp.isRecycled()) {
+                canvas.drawBitmap(bmp, null, new RectF(l, t, r, b), bmpPaint);
+                return;
+            }
+        }
+        Rect prev = d.copyBounds();
+        d.setBounds(l, t, r, b);
+        d.draw(canvas);
+        d.setBounds(prev);
+    }
+
+    private static int getSavedIconShape(Context context) {
+        if (context == null) return IconNormalizer.SHAPE_CIRCLE;
+        try {
+            return context.getSharedPreferences("PixelLauncherPrefs", Context.MODE_PRIVATE)
+                    .getInt("pref_icon_shape", IconNormalizer.SHAPE_CIRCLE);
+        } catch (Throwable ignored) {
+            return IconNormalizer.SHAPE_CIRCLE;
+        }
     }
 }

@@ -5,10 +5,23 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.ActivityOptions;
+import android.app.WallpaperColors;
+import android.app.WallpaperManager;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
@@ -33,6 +46,7 @@ public final class UiMotion {
 
     private static final Interpolator DECEL_CUBIC = new DecelerateInterpolator(1.8f);
     public static final Interpolator EMPHASIZED_DECEL = new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+    public static final Interpolator EMPHASIZED_ACCEL = new PathInterpolator(0.30f, 0.0f, 0.80f, 0.15f);
 
     private static Method cachedCreateBlurEffect = null;
     private static Method cachedSetRenderEffect = null;
@@ -53,6 +67,7 @@ public final class UiMotion {
     private static final int TAG_SCALE_ANIMATOR = 0x7F0A1101;
     private static final int TAG_PRESS_DOWN_COORDS = 0x7F0A1102;
     private static final int TAG_POPUP_ANIMATOR = 0x7F0A1103;
+    private static final int TAG_VIEW_BLUR_DP = 0x7F0A1104;
 
     private UiMotion() {}
 
@@ -153,6 +168,20 @@ public final class UiMotion {
         int[] loc = new int[2];
         sourceView.getLocationOnScreen(loc);
         return new Rect(loc[0], loc[1], loc[0] + sourceView.getWidth(), loc[1] + sourceView.getHeight());
+    }
+
+    public static Bundle buildClipRevealBundle(View sourceView) {
+        if (sourceView == null || sourceView.getWidth() <= 0 || sourceView.getHeight() <= 0) {
+            return null;
+        }
+        try {
+            ActivityOptions ao = ActivityOptions.makeScaleUpAnimation(
+                    sourceView, 0, 0, sourceView.getWidth(), sourceView.getHeight());
+            if (ao != null) {
+                return ao.toBundle();
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     public static void launchWithClipReveal(Activity activity, Intent intent, View sourceView) {
@@ -361,6 +390,65 @@ public final class UiMotion {
         );
     }
 
+    public static void animateFolderPopOut(
+            final View dialogView,
+            final float pivotX,
+            final float pivotY,
+            final Runnable onFinished) {
+        if (dialogView == null || !dialogView.isAttachedToWindow()) {
+            if (onFinished != null) onFinished.run();
+            return;
+        }
+        final float capturedScale = dialogView.getScaleX() > 0.2f ? dialogView.getScaleX() : 1.0f;
+        final float capturedAlpha = dialogView.getAlpha() > 0.05f ? dialogView.getAlpha() : 1.0f;
+        Object old = dialogView.getTag(TAG_POPUP_ANIMATOR);
+        if (old instanceof ValueAnimator) {
+            ((ValueAnimator) old).cancel();
+        }
+        dialogView.setPivotX(pivotX);
+        dialogView.setPivotY(pivotY);
+        dialogView.setScaleX(capturedScale);
+        dialogView.setScaleY(capturedScale);
+        dialogView.setAlpha(capturedAlpha);
+
+        runSynchronizedLayerAnim(
+                dialogView,
+                175,
+                EMPHASIZED_ACCEL,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        dialogView.setPivotX(pivotX);
+                        dialogView.setPivotY(pivotY);
+                        dialogView.setScaleX(capturedScale);
+                        dialogView.setScaleY(capturedScale);
+                        dialogView.setAlpha(capturedAlpha);
+                    }
+                },
+                new ProgressCallback() {
+                    @Override
+                    public void onProgress(float rawT, float easedT) {
+                        float s = capturedScale - ((capturedScale - 0.42f) * easedT);
+                        dialogView.setScaleX(s);
+                        dialogView.setScaleY(s);
+                        dialogView.setAlpha(Math.max(0f, capturedAlpha * (1.0f - (rawT * 1.35f))));
+                    }
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        dialogView.setScaleX(0.42f);
+                        dialogView.setScaleY(0.42f);
+                        dialogView.setAlpha(0f);
+                        if (onFinished != null) {
+                            onFinished.run();
+                        }
+                    }
+                }
+        );
+        dialogView.invalidate();
+    }
+
     public static void animateSheetSlideIn(final View view) {
         if (view == null) return;
         final float startY = 44f * view.getResources().getDisplayMetrics().density;
@@ -396,10 +484,27 @@ public final class UiMotion {
         );
     }
 
+    /**
+     * Applies Android 12+ hardware RenderEffect Gaussian blur to a view (0dp clears it).
+     * Strictly a no-op on API < 31 so Android 11 AMOLED surfaces are never dimmed.
+     */
+    public static void setViewBlurOnlyDp(View targetView, float radiusDp) {
+        if (targetView == null || Build.VERSION.SDK_INT < 31) return;
+        setBackdropBlurDp(targetView, radiusDp);
+    }
+
     public static void setBackdropBlurDp(View targetView, float radiusDp) {
         if (targetView == null) return;
 
         if (Build.VERSION.SDK_INT >= 31) {
+            int quantizedStep = (radiusDp <= 0.6f) ? 0 : Math.max(1, Math.round(radiusDp / 1.5f));
+            Object prev = targetView.getTag(TAG_VIEW_BLUR_DP);
+            if (prev instanceof Integer) {
+                if ((Integer) prev == quantizedStep) return;
+            } else if (quantizedStep == 0) {
+                return;
+            }
+            targetView.setTag(TAG_VIEW_BLUR_DP, quantizedStep);
             // Native RenderEffect path (Android 12+)
             try {
                 if (!checkedRenderEffect) {
@@ -507,33 +612,13 @@ public final class UiMotion {
     /**
      * Drives Android 12+ SurfaceFlinger background blur behind the Launcher window (blurring live wallpaper)
      * matching Pixel Launcher's backgroundBlurRadius (~30dp).
-     * On Android 11 (API 30), falls back to a semi-transparent dim scrim on the decor view.
+     * On Android 11 (API 30), app surfaces are solid AMOLED and must not be dimmed with a decor foreground scrim.
      */
     public static void setWindowBackgroundBlurRadius(Window window, int radiusPx) {
         if (window == null) return;
 
         if (Build.VERSION.SDK_INT < 31) {
-            // API 30 fallback: semi-transparent scrim simulating wallpaper dim
-            View decor = window.getDecorView();
-            if (decor != null) {
-                float density = decor.getResources().getDisplayMetrics().density;
-                float maxBlurPx = 30f * density;
-                float fraction = Math.min(1f, radiusPx / Math.max(1f, maxBlurPx));
-                int alpha = (int) (fraction * 0.32f * 255);
-                if (alpha <= 2) {
-                    if (windowDimDrawable != null) {
-                        decor.setForeground(null);
-                        windowDimDrawable = null;
-                    }
-                } else {
-                    if (windowDimDrawable == null) {
-                        windowDimDrawable = new ColorDrawable(Color.argb(alpha, 0, 0, 0));
-                        decor.setForeground(windowDimDrawable);
-                    } else {
-                        windowDimDrawable.setColor(Color.argb(alpha, 0, 0, 0));
-                    }
-                }
-            }
+            clearWindowDimScrim(window);
             return;
         }
         View decor = window.getDecorView();
@@ -583,5 +668,234 @@ public final class UiMotion {
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Applies Android 12+ Window blur-behind onto floating Dialog sheets (used by Liquid Glass theme).
+     */
+    public static void setDialogBlurBehindDp(Window window, float radiusDp) {
+        if (window == null || Build.VERSION.SDK_INT < 31) return;
+        try {
+            if (!checkedLpBlurMethod) {
+                checkedLpBlurMethod = true;
+                cachedLpSetBlurBehindRadius = WindowManager.LayoutParams.class.getMethod("setBlurBehindRadius", int.class);
+            }
+            WindowManager.LayoutParams lp = window.getAttributes();
+            int radiusPx = (radiusDp > 0.6f)
+                    ? Math.max(1, Math.round(radiusDp * window.getContext().getResources().getDisplayMetrics().density))
+                    : 0;
+            if (radiusPx > 0) {
+                window.addFlags(4); // WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            } else {
+                window.clearFlags(4);
+            }
+            if (cachedLpSetBlurBehindRadius != null) {
+                cachedLpSetBlurBehindRadius.invoke(lp, radiusPx);
+            }
+            window.setAttributes(lp);
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Applies true frosted blur strictly inside the bounds of a popup or panel card without
+     * blurring or dimming the rest of the screen underneath.
+     */
+    public static void applyInCardFrostedGlass(
+            final View cardView,
+            final View backdropSourceView,
+            final boolean isNight,
+            final float cornerDp) {
+        if (cardView == null || backdropSourceView == null) return;
+        if (LauncherTheme.getActiveSurfaceStyle(cardView.getContext()) != LauncherTheme.SURFACE_LIQUID_GLASS) {
+            return;
+        }
+        final ViewTreeObserver vto = cardView.getViewTreeObserver();
+        if (!vto.isAlive()) return;
+        vto.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (cardView.getWidth() <= 0 || cardView.getHeight() <= 0) {
+                    return true;
+                }
+                ViewTreeObserver cur = cardView.getViewTreeObserver();
+                if (cur.isAlive()) {
+                    cur.removeOnPreDrawListener(this);
+                }
+                applyFrostedCardDrawableNow(cardView, backdropSourceView, isNight, cornerDp);
+                return true;
+            }
+        });
+    }
+
+    private static void applyFrostedCardDrawableNow(
+            View cardView, View backdropSourceView, boolean isNight, float cornerDp) {
+        try {
+            int cardW = cardView.getWidth();
+            int cardH = cardView.getHeight();
+            if (cardW <= 0 || cardH <= 0 || backdropSourceView.getWidth() <= 0 || backdropSourceView.getHeight() <= 0) {
+                return;
+            }
+            float density = cardView.getResources().getDisplayMetrics().density;
+            float cornerPx = cornerDp * density;
+
+            int[] backdropLoc = new int[2];
+            backdropSourceView.getLocationOnScreen(backdropLoc);
+
+            int cardScreenX;
+            int cardScreenY;
+            View rootView = cardView.getRootView();
+            if (rootView != null && rootView == backdropSourceView.getRootView()) {
+                int[] rootLoc = new int[2];
+                rootView.getLocationOnScreen(rootLoc);
+                int lx = 0;
+                int ly = 0;
+                View cur = cardView;
+                while (cur != null && cur != rootView) {
+                    lx += cur.getLeft();
+                    ly += cur.getTop();
+                    Object p = cur.getParent();
+                    cur = (p instanceof View) ? (View) p : null;
+                }
+                cardScreenX = rootLoc[0] + lx;
+                cardScreenY = rootLoc[1] + ly;
+            } else if (rootView != null) {
+                int[] winLoc = new int[2];
+                rootView.getLocationOnScreen(winLoc);
+                cardScreenX = winLoc[0] + cardView.getLeft();
+                cardScreenY = winLoc[1] + cardView.getTop();
+            } else {
+                int[] cLoc = new int[2];
+                cardView.getLocationOnScreen(cLoc);
+                cardScreenX = cLoc[0];
+                cardScreenY = cLoc[1];
+            }
+
+            float relX = cardScreenX - backdropLoc[0];
+            float relY = cardScreenY - backdropLoc[1];
+
+            int bw = Math.max(24, Math.min(128, Math.round(cardW / 8f)));
+            int bh = Math.max(24, Math.min(180, Math.round(cardH / 8f)));
+            final Bitmap blurredBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(blurredBmp);
+
+            // Seed wallpaper ambient tones under the cropped desktop icons for cohesive frosting
+            int baseColor = resolveCardAmbientBackdropColor(cardView.getContext(), isNight);
+            c.drawColor(baseColor);
+
+            int save = c.save();
+            c.scale(bw / (float) cardW, bh / (float) cardH);
+            c.translate(-relX, -relY);
+            backdropSourceView.draw(c);
+            c.restoreToCount(save);
+
+            fastBoxBlurInPlace(blurredBmp, 4, 2);
+
+            Drawable blurLayer = new Drawable() {
+                private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                private final Matrix shaderMatrix = new Matrix();
+                private final RectF rectF = new RectF();
+                private final BitmapShader shader = new BitmapShader(
+                        blurredBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+
+                {
+                    paint.setShader(shader);
+                }
+
+                @Override
+                public void draw(Canvas canvas) {
+                    Rect b = getBounds();
+                    if (b.isEmpty() || blurredBmp.isRecycled()) return;
+                    rectF.set(b);
+                    shaderMatrix.setScale(b.width() / (float) blurredBmp.getWidth(),
+                            b.height() / (float) blurredBmp.getHeight());
+                    shaderMatrix.postTranslate(b.left, b.top);
+                    shader.setLocalMatrix(shaderMatrix);
+                    canvas.drawRoundRect(rectF, cornerPx, cornerPx, paint);
+                }
+
+                @Override
+                public void setAlpha(int alpha) {
+                    paint.setAlpha(alpha);
+                }
+
+                @Override
+                public void setColorFilter(ColorFilter colorFilter) {
+                    paint.setColorFilter(colorFilter);
+                }
+
+                @Override
+                public int getOpacity() {
+                    return PixelFormat.TRANSLUCENT;
+                }
+            };
+
+            Drawable glassTop = LauncherTheme.makeLiquidGlassDrawable(
+                    isNight, cornerPx, cornerPx, 1.15f * density, false);
+            cardView.setBackground(new LayerDrawable(new Drawable[]{blurLayer, glassTop}));
+        } catch (Throwable ignored) {}
+    }
+
+    private static int resolveCardAmbientBackdropColor(android.content.Context ctx, boolean isNight) {
+        try {
+            if (Build.VERSION.SDK_INT >= 27) {
+                WallpaperManager wm = WallpaperManager.getInstance(ctx);
+                WallpaperColors wc = wm != null ? wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) : null;
+                if (wc != null && wc.getPrimaryColor() != null) {
+                    int c = wc.getPrimaryColor().toArgb();
+                    int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+                    return isNight
+                            ? Color.argb(0xFF, Math.round(r * 0.35f), Math.round(g * 0.35f), Math.round(b * 0.35f))
+                            : Color.argb(0xFF, Math.round(r * 0.35f + 255 * 0.65f),
+                                    Math.round(g * 0.35f + 255 * 0.65f), Math.round(b * 0.35f + 255 * 0.65f));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return isNight ? 0xFF1A202B : 0xFFE8EEF8;
+    }
+
+    private static void fastBoxBlurInPlace(Bitmap bmp, int radius, int passes) {
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w <= 2 || h <= 2 || radius < 1) return;
+        int[] px = new int[w * h];
+        int[] tmp = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
+        int div = radius * 2 + 1;
+        for (int pass = 0; pass < passes; pass++) {
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                int sr = 0, sg = 0, sb = 0, sa = 0;
+                for (int i = -radius; i <= radius; i++) {
+                    int c = px[row + Math.max(0, Math.min(w - 1, i))];
+                    sa += Color.alpha(c); sr += Color.red(c); sg += Color.green(c); sb += Color.blue(c);
+                }
+                for (int x = 0; x < w; x++) {
+                    tmp[row + x] = Color.argb(sa / div, sr / div, sg / div, sb / div);
+                    int removeC = px[row + Math.max(0, x - radius)];
+                    int addC = px[row + Math.min(w - 1, x + radius + 1)];
+                    sa += Color.alpha(addC) - Color.alpha(removeC);
+                    sr += Color.red(addC) - Color.red(removeC);
+                    sg += Color.green(addC) - Color.green(removeC);
+                    sb += Color.blue(addC) - Color.blue(removeC);
+                }
+            }
+            for (int x = 0; x < w; x++) {
+                int sr = 0, sg = 0, sb = 0, sa = 0;
+                for (int i = -radius; i <= radius; i++) {
+                    int c = tmp[Math.max(0, Math.min(h - 1, i)) * w + x];
+                    sa += Color.alpha(c); sr += Color.red(c); sg += Color.green(c); sb += Color.blue(c);
+                }
+                for (int y = 0; y < h; y++) {
+                    px[y * w + x] = Color.argb(sa / div, sr / div, sg / div, sb / div);
+                    int removeC = tmp[Math.max(0, y - radius) * w + x];
+                    int addC = tmp[Math.min(h - 1, y + radius + 1) * w + x];
+                    sa += Color.alpha(addC) - Color.alpha(removeC);
+                    sr += Color.red(addC) - Color.red(removeC);
+                    sg += Color.green(addC) - Color.green(removeC);
+                    sb += Color.blue(addC) - Color.blue(removeC);
+                }
+            }
+        }
+        bmp.setPixels(px, 0, w, 0, 0, w, h);
     }
 }

@@ -1,67 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_picker_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/sheet_rounded_bg"
-    android:padding="20dp">
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="16dp">
 
-    <!-- DRAG HANDLE -->
+    <!-- TOP DRAG HANDLE -->
     <View
+        android:id="@+id/v_widget_picker_handle"
         android:layout_width="40dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:background="@drawable/pill_inactive_bg"
-        android:layout_marginBottom="14dp" />
+        android:layout_marginBottom="12dp" />
 
     <!-- HEADER -->
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="14dp">
+        android:layout_marginBottom="12dp">
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:orientation="vertical"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true">
 
-            <ImageView
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:src="@drawable/ic_widgets"
-                android:tint="@color/icon_on_surface"
-                android:background="@drawable/card_rounded_bg"
-                android:padding="8dp" />
-
-            <LinearLayout
+            <TextView
+                android:id="@+id/tv_widget_picker_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginStart="12dp">
+                android:text="Widgets"
+                android:textColor="@color/text_on_surface"
+                android:textSize="22sp"
+                android:fontFamily="sans-serif-medium" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Widgets"
-                    android:textColor="@color/text_on_surface"
-                    android:textSize="20sp"
-                    android:fontFamily="sans-serif-medium" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Grouped by app • Tap to expand"
-                    android:textColor="@color/text_on_surface_secondary"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/tv_widget_picker_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Tap to add or hold &amp; drag to Home screen"
+                android:textColor="@color/text_on_surface_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/btn_close_widget_picker"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
             android:background="@drawable/pill_inactive_bg"
@@ -73,40 +65,78 @@
             android:focusable="true" />
     </RelativeLayout>
 
-    <!-- SEARCH BAR -->
+    <!-- SEARCH BAR (GLASS PILL) -->
     <LinearLayout
+        android:id="@+id/widget_picker_search_box"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:background="@drawable/card_rounded_bg"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:layout_marginBottom="14dp">
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="10dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:id="@+id/iv_widget_picker_search_icon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:src="@drawable/ic_search"
             android:tint="@color/icon_on_surface_muted" />
 
         <EditText
             android:id="@+id/et_widget_picker_search"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="@null"
-            android:hint="Search apps &amp; widgets..."
-            android:textColorHint="@color/text_on_surface_secondary"
+            android:hint="Search widgets &amp; apps"
             android:textColor="@color/text_on_surface"
-            android:textSize="14sp"
+            android:textColorHint="@color/text_on_surface_secondary"
+            android:textSize="14.5sp"
             android:singleLine="true"
             android:layout_marginStart="10dp" />
     </LinearLayout>
 
-    <ScrollView
+    <!-- PERSONAL / WORK PROFILE TABS (SHOWN IF WORK PROFILE WIDGETS EXIST) -->
+    <LinearLayout
+        android:id="@+id/ll_widget_profile_tabs"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="38dp"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/btn_widget_tab_personal"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Personal"
+            android:textSize="13.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:layout_marginEnd="6dp"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/btn_widget_tab_work"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Work"
+            android:textSize="13.5sp"
+            android:fontFamily="sans-serif-medium"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/sv_widget_picker"
+        android:layout_width="match_parent"
+        android:layout_height="460dp"
         android:overScrollMode="never"
         android:scrollbars="none">
 
@@ -116,139 +146,94 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- PIXEL ESSENTIALS SECTION -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Pixel Essentials"
-                android:textColor="@color/text_on_surface_secondary"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:layout_marginBottom="8dp" />
-
+            <!-- PIXEL ESSENTIALS QUICK SECTION -->
             <LinearLayout
-                android:id="@+id/btn_add_search_bar_widget"
+                android:id="@+id/card_widget_essentials"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/card_rounded_bg"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
+                android:orientation="vertical"
                 android:padding="12dp"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:src="@drawable/ic_google_g" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Google Search Bar"
-                        android:textColor="@color/text_on_surface"
-                        android:textSize="14sp"
-                        android:fontFamily="sans-serif-medium" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Search bar pill with Voice &amp; Lens"
-                        android:textColor="@color/text_on_surface_secondary"
-                        android:textSize="11sp" />
-                </LinearLayout>
+                android:layout_marginBottom="10dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/pill_inactive_bg"
-                    android:text="Add"
+                    android:text="Pixel Essentials"
                     android:textColor="@color/text_on_surface"
-                    android:textSize="12sp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btn_add_calendar_widget"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/card_rounded_bg"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:padding="12dp"
-                android:layout_marginBottom="14dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:src="@drawable/ic_lens" />
+                    android:textSize="13.5sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:layout_marginBottom="8dp" />
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
+                    android:orientation="horizontal"
+                    android:weightSum="2">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="At a Glance (Calendar &amp; Date)"
-                        android:textColor="@color/text_on_surface"
-                        android:textSize="14sp"
-                        android:fontFamily="sans-serif-medium" />
+                    <LinearLayout
+                        android:id="@+id/btn_add_search_bar_widget"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:layout_marginEnd="6dp"
+                        android:clickable="true"
+                        android:focusable="true">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Live date and calendar events"
-                        android:textColor="@color/text_on_surface_secondary"
-                        android:textSize="11sp" />
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_google_g" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Search Bar"
+                            android:textColor="@color/text_on_surface"
+                            android:textSize="12.5sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:layout_marginStart="8dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btn_add_calendar_widget"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:src="@drawable/ic_calendar" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="At a Glance"
+                            android:textColor="@color/text_on_surface"
+                            android:textSize="12.5sp"
+                            android:fontFamily="sans-serif-medium"
+                            android:layout_marginStart="8dp" />
+                    </LinearLayout>
                 </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/pill_inactive_bg"
-                    android:text="Add"
-                    android:textColor="@color/text_on_surface"
-                    android:textSize="12sp"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="12dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp" />
             </LinearLayout>
 
-            <!-- APPS WIDGETS ACCORDION LIST CONTAINER -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Installed Apps"
-                android:textColor="@color/text_on_surface_secondary"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:layout_marginBottom="8dp" />
-
+            <!-- DYNAMIC EXPANDABLE ACCORDION FOR ALL INSTALLED APP WIDGETS -->
             <LinearLayout
                 android:id="@+id/ll_widgets_apps_accordion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-
         </LinearLayout>
     </ScrollView>
-
 </LinearLayout>

@@ -1,12 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/dock_popup_root"
-    android:layout_width="236dp"
+    android:layout_width="256dp"
     android:layout_height="wrap_content"
     android:background="@drawable/popup_menu_bg"
     android:orientation="vertical"
     android:padding="8dp"
     android:elevation="20dp">
+
+    <!-- NOTIFICATION PREVIEW CARD (DYNAMIC) -->
+    <LinearLayout
+        android:id="@+id/dock_popup_notification"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/card_rounded_bg"
+        android:visibility="gone" />
+
+    <!-- DYNAMIC APP SHORTCUTS (DYNAMIC) -->
+    <LinearLayout
+        android:id="@+id/dock_popup_shortcuts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone" />
 
     <!-- DOCK APP TITLE -->
     <TextView

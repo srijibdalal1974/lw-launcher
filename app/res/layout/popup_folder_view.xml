@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="300dp"
+    android:layout_width="310dp"
     android:layout_height="wrap_content"
     android:background="@drawable/popup_menu_bg"
     android:orientation="vertical"
@@ -18,18 +18,30 @@
         android:background="@null"
         android:gravity="center"
         android:singleLine="true"
+        android:imeOptions="actionDone"
         android:layout_marginBottom="12dp" />
 
-    <GridView
-        android:id="@+id/gv_folder_apps"
+    <com.custom.pixellauncher.SmoothHomePager
+        android:id="@+id/pager_folder_apps"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:numColumns="3"
-        android:verticalSpacing="12dp"
-        android:horizontalSpacing="8dp"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/ll_folder_pages"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </com.custom.pixellauncher.SmoothHomePager>
+
+    <LinearLayout
+        android:id="@+id/ll_folder_dots"
+        android:layout_width="match_parent"
+        android:layout_height="18dp"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
         android:gravity="center"
-        android:listSelector="@android:color/transparent"
-        android:scrollbarThumbVertical="@drawable/scrollbar_thumb_rounded"
-        android:scrollbarSize="5dp"
-        android:stretchMode="columnWidth" />
+        android:visibility="gone" />
 </LinearLayout>

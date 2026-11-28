@@ -2,8 +2,11 @@ package com.custom.pixellauncher;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -27,6 +30,66 @@ public class AppAdapter extends BaseAdapter implements Filterable {
     private final int iconSizeDp;
     private final float textSizeSp;
     private String highlightedLetter = null;
+    private boolean showNotificationDots = true;
+    private boolean useThemedIcons = false;
+    private float iconScale = 1.0f;
+    private float labelScale = 1.0f;
+    private boolean showLabels = true;
+    private boolean twoLineLabels = false;
+    private ColorMatrixColorFilter suspendedFilter;
+
+    public void setLabelScale(float scale) {
+        float clamped = Math.max(0.8f, Math.min(1.25f, scale));
+        if (Math.abs(this.labelScale - clamped) > 0.01f) {
+            this.labelScale = clamped;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setShowLabels(boolean show) {
+        if (this.showLabels != show) {
+            this.showLabels = show;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setTwoLineLabels(boolean twoLines) {
+        if (this.twoLineLabels != twoLines) {
+            this.twoLineLabels = twoLines;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setShowNotificationDots(boolean show) {
+        if (this.showNotificationDots != show) {
+            this.showNotificationDots = show;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setUseThemedIcons(boolean useThemed) {
+        if (this.useThemedIcons != useThemed) {
+            this.useThemedIcons = useThemed;
+            notifyDataSetChanged();
+        }
+    }
+
+    public void setIconScale(float scale) {
+        float clamped = Math.max(0.75f, Math.min(1.25f, scale));
+        if (Math.abs(this.iconScale - clamped) > 0.01f) {
+            this.iconScale = clamped;
+            notifyDataSetChanged();
+        }
+    }
+
+    private ColorMatrixColorFilter getSuspendedFilter() {
+        if (suspendedFilter == null) {
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(0f);
+            suspendedFilter = new ColorMatrixColorFilter(cm);
+        }
+        return suspendedFilter;
+    }
 
     public AppAdapter(Context context, List<AppInfo> apps) {
         this(context, apps, 60, 12.5f);
@@ -138,7 +201,9 @@ public class AppAdapter extends BaseAdapter implements Filterable {
         if (convertView == null) {
             convertView = inflater.inflate(R.layout.item_app_grid, parent, false);
             holder = new ViewHolder();
+            holder.flIconContainer = convertView.findViewById(R.id.fl_icon_container);
             holder.ivIcon = convertView.findViewById(R.id.iv_app_icon);
+            holder.vDot = convertView.findViewById(R.id.v_notification_dot);
             holder.tvLabel = convertView.findViewById(R.id.tv_app_label);
             convertView.setTag(holder);
         } else {
@@ -146,27 +211,53 @@ public class AppAdapter extends BaseAdapter implements Filterable {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        int iconSizePx = Math.round(iconSizeDp * density);
-        ViewGroup.LayoutParams iconLp = holder.ivIcon.getLayoutParams();
+        int iconSizePx = Math.round(iconSizeDp * iconScale * density);
+        View sizeTarget = holder.flIconContainer != null ? holder.flIconContainer : holder.ivIcon;
+        ViewGroup.LayoutParams iconLp = sizeTarget.getLayoutParams();
         if (iconLp != null && (iconLp.width != iconSizePx || iconLp.height != iconSizePx)) {
             iconLp.width = iconSizePx;
             iconLp.height = iconSizePx;
-            holder.ivIcon.setLayoutParams(iconLp);
+            sizeTarget.setLayoutParams(iconLp);
         }
         int pad = iconSizeDp >= 54 ? Math.round(4 * density) : 0;
         if (convertView.getPaddingLeft() != pad || convertView.getPaddingTop() != pad) {
             convertView.setPadding(pad, pad, pad, pad);
         }
-        holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp);
+        holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp * labelScale);
+        holder.tvLabel.setVisibility(showLabels ? View.VISIBLE : View.GONE);
+        holder.tvLabel.setMaxLines(twoLineLabels ? 2 : 1);
+        holder.tvLabel.setSingleLine(!twoLineLabels);
 
         AppInfo app = getItem(position);
         if (app != null) {
             holder.tvLabel.setText(app.label);
-            if (app.icon != null) {
-                holder.ivIcon.setImageDrawable(app.icon);
+            Drawable displayIcon = app.getDisplayIcon(useThemedIcons);
+            if (displayIcon != null) {
+                holder.ivIcon.setImageDrawable(displayIcon);
             }
-            UiMotion.attachIconTouchSpring(convertView, holder.ivIcon);
+            boolean mutedByFocus = !app.isSuspended && FocusModeHelper.isAppDistractingInActiveMode(context, app);
+            holder.ivIcon.setColorFilter((app.isSuspended || mutedByFocus) ? getSuspendedFilter() : null);
+            holder.ivIcon.setAlpha(app.isSuspended ? 0.55f : (mutedByFocus ? 0.38f : 1.0f));
+            holder.tvLabel.setAlpha(mutedByFocus ? 0.52f : 1.0f);
+            if (holder.vDot != null) {
+                int count = (showNotificationDots && PixelNotificationListener.isConnected())
+                        ? PixelNotificationListener.getNotificationCount(context, app.packageName, app.userHandle)
+                        : 0;
+                if (count > 0) {
+                    boolean isNight = LauncherTheme.isNightMode(context);
+                    GradientDrawable d = new GradientDrawable();
+                    d.setShape(GradientDrawable.OVAL);
+                    d.setColor(LauncherTheme.notificationDotColor(context, isNight));
+                    d.setStroke(Math.max(1, Math.round(1.5f * density)), isNight ? 0xDD181A1C : 0xEEF0F4FA);
+                    holder.vDot.setBackground(d);
+                    holder.vDot.setVisibility(View.VISIBLE);
+                } else {
+                    holder.vDot.setVisibility(View.GONE);
+                }
+            }
+            UiMotion.attachIconTouchSpring(convertView, sizeTarget);
         } else {
+            if (holder.vDot != null) holder.vDot.setVisibility(View.GONE);
             UiMotion.attachIconTouchSpring(convertView, null);
         }
         applyHighlightState(convertView, holder, app, LauncherTheme.isNightMode(context));
@@ -175,7 +266,9 @@ public class AppAdapter extends BaseAdapter implements Filterable {
     }
 
     static class ViewHolder {
+        View flIconContainer;
         ImageView ivIcon;
+        View vDot;
         TextView tvLabel;
     }
 
