@@ -357,357 +357,48 @@
         </LinearLayout>
     </RelativeLayout>
 
-    <!-- APP DRAWER OVERLAY (Pixel Material 3 Frosted Translucent Sheet) -->
-    <LinearLayout
+    <!-- PIXEL DRAWER BACKDROP SCRIM (smoothly blends status bar & dimmed Home under drawer sheet) -->
+    <View
+        android:id="@+id/drawer_backdrop_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <!-- APP DRAWER OVERLAY (Pixel Material 3 Rounded Floating Sheet w/ Floating Search Header) -->
+    <FrameLayout
         android:id="@+id/app_drawer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginTop="34dp"
         android:background="@color/drawer_bg"
-        android:orientation="vertical"
         android:visibility="gone"
         android:focusable="true"
         android:focusableInTouchMode="true"
-        android:descendantFocusability="beforeDescendants"
-        android:paddingTop="44dp">
+        android:descendantFocusability="beforeDescendants">
 
-        <!-- TOP DRAG HANDLE PILL -->
-        <View
-            android:id="@+id/drawer_drag_handle"
-            android:layout_width="32dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="12dp" />
-
-        <!-- PIXEL PILL SEARCH HEADER -->
-        <LinearLayout
-            android:id="@+id/drawer_search_bar"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:background="@drawable/drawer_search_bg"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:layout_marginStart="22dp"
-            android:layout_marginEnd="22dp"
-            android:layout_marginBottom="6dp"
-            android:clickable="true"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/iv_drawer_search_icon"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:padding="6dp"
-                android:src="@drawable/ic_google_g"
-                android:background="@drawable/popup_item_bg"
-                android:contentDescription="Google app"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp">
-
-                <TextView
-                    android:id="@+id/tv_drawer_typeahead_hint"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center_vertical|start"
-                    android:textColor="@color/text_on_surface_secondary"
-                    android:textSize="15.5sp"
-                    android:fontFamily="sans-serif"
-                    android:singleLine="true"
-                    android:ellipsize="end"
-                    android:visibility="gone" />
-
-                <EditText
-                    android:id="@+id/et_drawer_search"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@null"
-                    android:hint="Search web and more"
-                    android:textColorHint="@color/text_on_surface_secondary"
-                    android:textColor="@color/text_on_surface"
-                    android:textSize="15.5sp"
-                    android:fontFamily="sans-serif"
-                    android:imeOptions="actionSearch"
-                    android:inputType="text"
-                    android:singleLine="true" />
-            </FrameLayout>
-
-            <ImageView
-                android:id="@+id/btn_drawer_gemini"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:src="@drawable/ic_sparkle"
-                android:padding="7dp"
-                android:background="@drawable/popup_item_bg"
-                android:contentDescription="Gemini"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <ImageView
-                android:id="@+id/btn_drawer_mic"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:src="@drawable/ic_mic"
-                android:padding="6dp"
-                android:background="@drawable/popup_item_bg"
-                android:contentDescription="Voice search"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <ImageView
-                android:id="@+id/btn_drawer_lens"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:src="@drawable/ic_lens"
-                android:padding="6dp"
-                android:layout_marginStart="2dp"
-                android:background="@drawable/popup_item_bg"
-                android:contentDescription="Google Lens"
-                android:clickable="true"
-                android:focusable="true" />
-
-            <ImageView
-                android:id="@+id/btn_close_drawer"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:src="@drawable/ic_close"
-                android:tint="@color/icon_on_surface"
-                android:padding="7dp"
-                android:visibility="gone"
-                android:background="@drawable/popup_item_bg"
-                android:contentDescription="Clear search"
-                android:clickable="true"
-                android:focusable="true" />
-        </LinearLayout>
-
-        <!-- OPTIONAL ORIGINAL GOOGLE SEARCH WIDGET CAPSULE IN APP DRAWER -->
-        <FrameLayout
-            android:id="@+id/drawer_google_widget_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="60dp"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="4dp"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:visibility="gone" />
-
-        <!-- APPS GRID + SCROLL-LINKED SUGGESTIONS HEADER + PIXEL SEARCH RESULTS + FAST SCROLLBAR -->
+        <!-- APPS LIST (PREDICTIONS HEADER + ALL APPS + PRIVATE SPACE FOOTER) + FAST SCROLLBAR -->
         <FrameLayout
             android:id="@+id/drawer_grid_frame"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="match_parent">
 
-            <GridView
-                android:id="@+id/gv_apps"
+            <ListView
+                android:id="@+id/lv_apps"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:numColumns="4"
-                android:verticalSpacing="14dp"
-                android:horizontalSpacing="6dp"
-                android:paddingStart="12dp"
-                android:paddingEnd="16dp"
-                android:stretchMode="columnWidth"
+                android:divider="@null"
+                android:dividerHeight="0dp"
                 android:listSelector="@android:color/transparent"
                 android:scrollbars="none"
                 android:requiresFadingEdge="vertical"
-                android:fadingEdgeLength="18dp"
+                android:fadingEdgeLength="16dp"
                 android:cacheColorHint="@android:color/transparent"
                 android:clipToPadding="false"
-                android:overScrollMode="always"
-                android:gravity="center" />
-
-            <!-- SUGGESTED APPS + ALL APPS HEADER (SCROLLS IN LOCKSTEP WITH GV_APPS TOP PADDING) -->
-            <LinearLayout
-                android:id="@+id/ll_drawer_header_overlay"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp">
-
-                <LinearLayout
-                    android:id="@+id/ll_drawer_profile_tabs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="20dp"
-                    android:paddingBottom="8dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:id="@+id/btn_tab_personal"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="Personal"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:layout_marginEnd="6dp"
-                        android:clickable="true"
-                        android:focusable="true" />
-
-                    <TextView
-                        android:id="@+id/btn_tab_work"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="Work"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:layout_marginEnd="6dp"
-                        android:clickable="true"
-                        android:focusable="true" />
-
-                    <TextView
-                        android:id="@+id/btn_tab_private"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="🔒 Private"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:clickable="true"
-                        android:focusable="true" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/ll_work_profile_banner"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:layout_marginStart="20dp"
-                    android:layout_marginEnd="20dp"
-                    android:layout_marginBottom="8dp"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="8dp"
-                    android:background="@drawable/card_rounded_bg"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:id="@+id/tv_work_profile_status"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Work profile active"
-                        android:textColor="@color/text_on_surface"
-                        android:textSize="13sp"
-                        android:fontFamily="sans-serif-medium" />
-
-                    <TextView
-                        android:id="@+id/btn_toggle_work_pause"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Pause"
-                        android:textSize="12sp"
-                        android:fontFamily="sans-serif-medium"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:paddingTop="5dp"
-                        android:paddingBottom="5dp"
-                        android:clickable="true"
-                        android:focusable="true" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tv_drawer_predictions_header"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Recent &amp; suggested"
-                    android:gravity="center_vertical|start"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="20dp"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/text_on_surface_secondary"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp"
-                    android:visibility="gone" />
-
-                <LinearLayout
-                    android:id="@+id/ll_drawer_predictions"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="2dp"
-                    android:weightSum="4" />
-
-                <!-- SMART APP CATEGORIES CHIPS -->
-                <HorizontalScrollView
-                    android:id="@+id/hsv_drawer_categories"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:scrollbars="none"
-                    android:overScrollMode="never"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="2dp"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:clipToPadding="false">
-
-                    <LinearLayout
-                        android:id="@+id/ll_drawer_categories"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
-
-                <!-- CUSTOM APP DRAWER FOLDERS BAR -->
-                <HorizontalScrollView
-                    android:id="@+id/hsv_drawer_folders"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:scrollbars="none"
-                    android:overScrollMode="never"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="2dp"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:clipToPadding="false"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:id="@+id/ll_drawer_folders"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
-
-                <TextView
-                    android:id="@+id/tv_drawer_all_apps_header"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="All apps"
-                    android:gravity="center_vertical|start"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="20dp"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/text_on_surface_secondary"
-                    android:paddingTop="8dp"
-                    android:paddingBottom="4dp" />
-            </LinearLayout>
+                android:paddingTop="92dp"
+                android:paddingBottom="12dp"
+                android:overScrollMode="always" />
 
             <!-- PIXEL UNIFIED SEARCH RESULTS VIEW (APPS + WEB SEARCH SUGGESTIONS + PLAY STORE) -->
             <ScrollView
@@ -718,6 +409,7 @@
                 android:scrollbars="none"
                 android:overScrollMode="always"
                 android:clipToPadding="false"
+                android:paddingTop="92dp"
                 android:paddingBottom="280dp">
 
                 <LinearLayout
@@ -735,7 +427,150 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
         </FrameLayout>
-    </LinearLayout>
+
+        <!-- FLOATING TOP/BOTTOM SEARCH HEADER + SOFT GRADIENT MASK OVER SCROLLING APPS -->
+        <LinearLayout
+            android:id="@+id/drawer_search_overlay_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingBottom="10dp"
+            android:clickable="false"
+            android:focusable="false">
+
+            <!-- TOP DRAG HANDLE PILL -->
+            <View
+                android:id="@+id/drawer_drag_handle"
+                android:layout_width="28dp"
+                android:layout_height="3.5dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="0dp"
+                android:layout_marginBottom="10dp" />
+
+            <!-- PIXEL PILL SEARCH HEADER -->
+            <LinearLayout
+                android:id="@+id/drawer_search_bar"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@drawable/drawer_search_bg"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="10dp"
+                android:layout_marginStart="25dp"
+                android:layout_marginEnd="25dp"
+                android:layout_marginBottom="4dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/iv_drawer_search_icon"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_google_g"
+                    android:background="@drawable/popup_item_bg"
+                    android:contentDescription="Google app"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp">
+
+                    <TextView
+                        android:id="@+id/tv_drawer_typeahead_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical|start"
+                        android:textColor="@color/text_on_surface_secondary"
+                        android:textSize="15.5sp"
+                        android:fontFamily="sans-serif"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:visibility="gone" />
+
+                    <EditText
+                        android:id="@+id/et_drawer_search"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:hint="Search web and more"
+                        android:textColorHint="@color/text_on_surface_secondary"
+                        android:textColor="@color/text_on_surface"
+                        android:textSize="15.5sp"
+                        android:fontFamily="sans-serif"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:singleLine="true" />
+                </FrameLayout>
+
+                <ImageView
+                    android:id="@+id/btn_drawer_gemini"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:src="@drawable/ic_sparkle"
+                    android:padding="7dp"
+                    android:background="@drawable/popup_item_bg"
+                    android:contentDescription="Gemini"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <ImageView
+                    android:id="@+id/btn_drawer_mic"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@drawable/ic_mic"
+                    android:padding="7dp"
+                    android:background="@drawable/popup_item_bg"
+                    android:contentDescription="Voice search"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <ImageView
+                    android:id="@+id/btn_drawer_lens"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@drawable/ic_lens"
+                    android:padding="7dp"
+                    android:layout_marginStart="2dp"
+                    android:background="@drawable/popup_item_bg"
+                    android:contentDescription="Google Lens"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <ImageView
+                    android:id="@+id/btn_close_drawer"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:src="@drawable/ic_close"
+                    android:tint="@color/icon_on_surface"
+                    android:padding="7dp"
+                    android:visibility="gone"
+                    android:background="@drawable/popup_item_bg"
+                    android:contentDescription="Clear search"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+
+            <!-- OPTIONAL ORIGINAL GOOGLE SEARCH WIDGET CAPSULE IN APP DRAWER -->
+            <FrameLayout
+                android:id="@+id/drawer_google_widget_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="60dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="4dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- FLOATING DRAG OVERLAY (Lawnchair DragLayer) -->
     <FrameLayout

@@ -66,10 +66,11 @@ public class FolderInfo {
         boolean isNight = LauncherTheme.isNightMode(context);
         int style = LauncherTheme.getActiveSurfaceStyle(context);
         int shapeMode = getSavedIconShape(context);
+        int roundPct = LawnchairPrefsHelper.getIconCornerRoundnessPct(context);
         int wallSeed = LauncherTheme.getApi30WallpaperSeed(context);
         int previewGrid = LawnchairPrefsHelper.getFolderPreviewGrid(context);
         int bgPct = LawnchairPrefsHelper.getFolderBgOpacityPct(context);
-        int key = computeIconCacheKey(useThemedIcons, isNight, style, shapeMode, wallSeed, previewGrid, bgPct);
+        int key = computeIconCacheKey(useThemedIcons, isNight, style, shapeMode * 128 + roundPct, wallSeed, previewGrid, bgPct);
         if (cachedComposedIcon != null && cachedIconKey == key) {
             return cachedComposedIcon;
         }
@@ -79,12 +80,15 @@ public class FolderInfo {
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
 
-        Path platePath = IconNormalizer.buildShapePath(pad, size - pad, shapeMode);
+        Path platePath = IconNormalizer.buildShapePath(pad, size - pad, shapeMode, roundPct);
 
         Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         int plateColor;
         if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
-            plateColor = isNight ? 0x7A1E2836 : 0xB8F0F6FF;
+            int pill = LauncherTheme.resolvePixelBlurBaseTone(context, isNight, true);
+            plateColor = LauncherTheme.withAlpha(pill, isNight ? 0xA8 : 0xC4);
+        } else if (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) {
+            plateColor = isNight ? 0x2C0D1724 : 0x38FFFFFF;
         } else if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
             plateColor = LauncherTheme.amoledSurfaceColor(isNight, 0xEA000000, 0xF5FFFFFF);
         } else {
@@ -97,17 +101,44 @@ public class FolderInfo {
         bgPaint.setColor(plateColor);
         canvas.drawPath(platePath, bgPaint);
 
+        if (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) {
+            canvas.save();
+            canvas.clipPath(platePath);
+            Paint gloss = new Paint(Paint.ANTI_ALIAS_FLAG);
+            gloss.setShader(new android.graphics.RadialGradient(
+                    size * 0.28f, size * 0.24f, size * 0.72f,
+                    isNight ? 0x1CFFFFFF : 0x2EFFFFFF,
+                    0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(pad, pad, size - pad, size - pad, gloss);
+            canvas.restore();
+        }
+
         Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(style == LauncherTheme.SURFACE_LIQUID_GLASS ? 3.2f : 2.2f);
-        if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
-            borderPaint.setColor(isNight ? 0x58FFFFFF : 0x99FFFFFF);
-        } else if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
-            borderPaint.setColor(isNight ? 0x44FFFFFF : 0x26000000);
+        if (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) {
+            borderPaint.setStrokeWidth(2.1f);
+            float cx = size * 0.5f;
+            android.graphics.SweepGradient sg = new android.graphics.SweepGradient(
+                    cx, cx,
+                    new int[]{0x1CA8CEEE, 0x7CE4F3FF, 0x1CA8CEEE, 0xB6FFFFFF, 0xB6FFFFFF, 0x5AD0EEFF, 0x1CA8CEEE},
+                    new float[]{0.0f, 0.14f, 0.34f, 0.52f, 0.74f, 0.88f, 1.0f});
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setRotate(-15f, cx, cx);
+            sg.setLocalMatrix(m);
+            borderPaint.setShader(sg);
+        } else if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
+            borderPaint.setStrokeWidth(1.5f);
+            borderPaint.setColor(isNight ? 0x28FFFFFF : 0x5EFFFFFF);
         } else {
-            borderPaint.setColor(isNight ? 0x33FFFFFF : 0x26000000);
+            borderPaint.setStrokeWidth(2.2f);
+            if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
+                borderPaint.setColor(isNight ? 0x44FFFFFF : 0x26000000);
+            } else {
+                borderPaint.setColor(isNight ? 0x33FFFFFF : 0x26000000);
+            }
         }
-        Path strokePath = IconNormalizer.buildShapePath(pad + 1.2f, size - pad - 1.2f, shapeMode);
+        Path strokePath = IconNormalizer.buildShapePath(pad + 1.5f, size - pad - 1.5f, shapeMode, roundPct);
         canvas.drawPath(strokePath, borderPaint);
 
         Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);

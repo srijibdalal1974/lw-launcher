@@ -29,7 +29,7 @@ public final class BackupRestoreHelper {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             JSONObject root = new JSONObject();
             root.put("backup_version", 1);
-            root.put("app_version", "5.1");
+            root.put("app_version", "6.0-beta");
             root.put("timestamp", System.currentTimeMillis());
 
             JSONObject prefsObj = new JSONObject();

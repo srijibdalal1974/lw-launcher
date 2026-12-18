@@ -11,11 +11,13 @@ import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Filter;
 import android.widget.Filterable;
 import android.widget.GridView;
 import android.widget.ImageView;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -27,8 +29,10 @@ public class AppAdapter extends BaseAdapter implements Filterable {
     private final List<AppInfo> originalList;
     private List<AppInfo> filteredList;
     private final LayoutInflater inflater;
-    private final int iconSizeDp;
-    private final float textSizeSp;
+    private int iconSizeDp;
+    private float textSizeSp;
+    private int numColumns = 4;
+    private final boolean customSizePinned;
     private String highlightedLetter = null;
     private boolean showNotificationDots = true;
     private boolean useThemedIcons = false;
@@ -74,8 +78,22 @@ public class AppAdapter extends BaseAdapter implements Filterable {
         }
     }
 
+    public void setNumColumns(int cols) {
+        int clamped = Math.max(3, Math.min(5, cols));
+        this.numColumns = clamped;
+        if (!customSizePinned) {
+            int targetDp = clamped <= 3 ? 66 : (clamped == 4 ? 60 : 54);
+            float targetSp = clamped <= 3 ? 13.5f : (clamped == 4 ? 13.0f : 12.0f);
+            if (this.iconSizeDp != targetDp || Math.abs(this.textSizeSp - targetSp) > 0.05f) {
+                this.iconSizeDp = targetDp;
+                this.textSizeSp = targetSp;
+                notifyDataSetChanged();
+            }
+        }
+    }
+
     public void setIconScale(float scale) {
-        float clamped = Math.max(0.75f, Math.min(1.25f, scale));
+        float clamped = Math.max(0.70f, Math.min(1.35f, scale));
         if (Math.abs(this.iconScale - clamped) > 0.01f) {
             this.iconScale = clamped;
             notifyDataSetChanged();
@@ -92,16 +110,21 @@ public class AppAdapter extends BaseAdapter implements Filterable {
     }
 
     public AppAdapter(Context context, List<AppInfo> apps) {
-        this(context, apps, 60, 12.5f);
+        this(context, apps, 60, 13.0f, false);
     }
 
     public AppAdapter(Context context, List<AppInfo> apps, int iconSizeDp, float textSizeSp) {
+        this(context, apps, iconSizeDp, textSizeSp, true);
+    }
+
+    private AppAdapter(Context context, List<AppInfo> apps, int iconSizeDp, float textSizeSp, boolean customSizePinned) {
         this.context = context;
         this.originalList = new ArrayList<>(apps);
         this.filteredList = new ArrayList<>(apps);
         this.inflater = LayoutInflater.from(context);
         this.iconSizeDp = iconSizeDp;
         this.textSizeSp = textSizeSp;
+        this.customSizePinned = customSizePinned;
     }
 
     public void updateList(List<AppInfo> apps) {
@@ -120,7 +143,7 @@ public class AppAdapter extends BaseAdapter implements Filterable {
         return Character.isLetterOrDigit(c) ? String.valueOf(c) : "#";
     }
 
-    public void setHighlightedLetter(GridView gv, String letter) {
+    public void setHighlightedLetter(AbsListView gv, String letter) {
         String normalized = (letter != null && !letter.isEmpty()) ? letter.toUpperCase(Locale.getDefault()) : null;
         if (normalized == null ? highlightedLetter == null : normalized.equals(highlightedLetter)) {
             return;
@@ -130,6 +153,7 @@ public class AppAdapter extends BaseAdapter implements Filterable {
 
         int first = gv.getFirstVisiblePosition();
         int childCount = gv.getChildCount();
+        int headerCount = (gv instanceof ListView) ? ((ListView) gv).getHeaderViewsCount() : 0;
         boolean isNight = LauncherTheme.isNightMode(context);
         for (int i = 0; i < childCount; i++) {
             View child = gv.getChildAt(i);
@@ -137,6 +161,20 @@ public class AppAdapter extends BaseAdapter implements Filterable {
             if (tag instanceof ViewHolder) {
                 AppInfo app = getItem(first + i);
                 applyHighlightState(child, (ViewHolder) tag, app, isNight);
+            } else if (child instanceof ViewGroup && (gv instanceof ListView)) {
+                ViewGroup row = (ViewGroup) child;
+                int rowIdx = (first + i) - headerCount;
+                int cols = row.getChildCount();
+                if (rowIdx >= 0 && cols > 0) {
+                    for (int c = 0; c < cols; c++) {
+                        View cell = row.getChildAt(c);
+                        Object cTag = cell != null ? cell.getTag() : null;
+                        if (cTag instanceof ViewHolder) {
+                            AppInfo app = getItem(rowIdx * cols + c);
+                            applyHighlightState(cell, (ViewHolder) cTag, app, isNight);
+                        }
+                    }
+                }
             }
         }
     }
@@ -149,7 +187,7 @@ public class AppAdapter extends BaseAdapter implements Filterable {
             holder.ivIcon.setScaleX(1.0f);
             holder.ivIcon.setScaleY(1.0f);
             holder.tvLabel.setTextColor(LauncherTheme.textPrimary(isNight));
-            holder.tvLabel.setTypeface(Typeface.DEFAULT);
+            holder.tvLabel.setTypeface(LauncherTheme.resolveSystemTypeface(context, false, false, false));
             return;
         }
 
@@ -166,14 +204,14 @@ public class AppAdapter extends BaseAdapter implements Filterable {
             holder.ivIcon.setScaleX(1.07f);
             holder.ivIcon.setScaleY(1.07f);
             holder.tvLabel.setTextColor(LauncherTheme.onAccentContainer(context, isNight));
-            holder.tvLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            holder.tvLabel.setTypeface(LauncherTheme.resolveSystemTypeface(context, true, true, false));
         } else {
             itemView.setBackgroundResource(R.drawable.popup_item_bg);
             itemView.setAlpha(0.36f);
             holder.ivIcon.setScaleX(0.95f);
             holder.ivIcon.setScaleY(0.95f);
             holder.tvLabel.setTextColor(LauncherTheme.textSecondary(isNight));
-            holder.tvLabel.setTypeface(Typeface.DEFAULT);
+            holder.tvLabel.setTypeface(LauncherTheme.resolveSystemTypeface(context, false, false, false));
         }
     }
 
@@ -219,14 +257,18 @@ public class AppAdapter extends BaseAdapter implements Filterable {
             iconLp.height = iconSizePx;
             sizeTarget.setLayoutParams(iconLp);
         }
-        int pad = iconSizeDp >= 54 ? Math.round(4 * density) : 0;
-        if (convertView.getPaddingLeft() != pad || convertView.getPaddingTop() != pad) {
-            convertView.setPadding(pad, pad, pad, pad);
+        int vPad = customSizePinned ? (iconSizeDp >= 54 ? Math.round(4 * density) : 0) : Math.round(2 * density);
+        int hPad = customSizePinned ? vPad : Math.round(2 * density);
+        if (convertView.getPaddingLeft() != hPad || convertView.getPaddingTop() != vPad) {
+            convertView.setPadding(hPad, vPad, hPad, vPad);
         }
+        holder.tvLabel.setTypeface(LauncherTheme.resolveSystemTypeface(context, false, false, false));
         holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp * labelScale);
         holder.tvLabel.setVisibility(showLabels ? View.VISIBLE : View.GONE);
         holder.tvLabel.setMaxLines(twoLineLabels ? 2 : 1);
         holder.tvLabel.setSingleLine(!twoLineLabels);
+        boolean isNight = LauncherTheme.isNightMode(context);
+        LauncherTheme.applyAdaptiveLabelContrast(context, holder.tvLabel, LauncherTheme.isLiquidGlass(context), isNight);
 
         AppInfo app = getItem(position);
         if (app != null) {
@@ -244,7 +286,6 @@ public class AppAdapter extends BaseAdapter implements Filterable {
                         ? PixelNotificationListener.getNotificationCount(context, app.packageName, app.userHandle)
                         : 0;
                 if (count > 0) {
-                    boolean isNight = LauncherTheme.isNightMode(context);
                     GradientDrawable d = new GradientDrawable();
                     d.setShape(GradientDrawable.OVAL);
                     d.setColor(LauncherTheme.notificationDotColor(context, isNight));
@@ -255,6 +296,7 @@ public class AppAdapter extends BaseAdapter implements Filterable {
                     holder.vDot.setVisibility(View.GONE);
                 }
             }
+            LauncherTheme.syncAppLockBadge(context, holder.flIconContainer, app.packageName, app.activityName);
             UiMotion.attachIconTouchSpring(convertView, sizeTarget);
         } else {
             if (holder.vDot != null) holder.vDot.setVisibility(View.GONE);

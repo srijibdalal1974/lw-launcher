@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ll_drawer_header_overlay"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="6dp">
+
+    <!-- PROFILE TABS (PERSONAL | WORK — ONLY SHOWN WHEN WORK PROFILE EXISTS) -->
+    <LinearLayout
+        android:id="@+id/ll_drawer_profile_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/btn_tab_personal"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Personal"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:layout_marginEnd="6dp"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/btn_tab_work"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Work"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+    <!-- WORK PROFILE STATUS BANNER -->
+    <LinearLayout
+        android:id="@+id/ll_work_profile_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="8dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:background="@drawable/card_rounded_bg"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_work_profile_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Work profile active"
+            android:textColor="@color/text_on_surface"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextView
+            android:id="@+id/btn_toggle_work_pause"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Pause"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:clickable="true"
+            android:focusable="true" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_drawer_predictions_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Recent &amp; suggested"
+        android:gravity="center_vertical|start"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:textSize="12sp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="@color/text_on_surface_secondary"
+        android:paddingTop="2dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone" />
+
+    <!-- PIXEL LAUNCHER TOP 4 SUGGESTED APPS -->
+    <LinearLayout
+        android:id="@+id/ll_drawer_predictions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="2dp"
+        android:weightSum="4" />
+
+    <!-- PIXEL CLEAN HORIZONTAL DIVIDER BELOW SUGGESTED APPS -->
+    <View
+        android:id="@+id/v_drawer_predictions_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1px"
+        android:layout_marginStart="18dp"
+        android:layout_marginEnd="22dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="10dp"
+        android:background="#1AFFFFFF" />
+
+    <!-- OPTIONAL SMART CATEGORIES CHIPS -->
+    <HorizontalScrollView
+        android:id="@+id/hsv_drawer_categories"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:paddingTop="6dp"
+        android:paddingBottom="2dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:clipToPadding="false"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/ll_drawer_categories"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- OPTIONAL CUSTOM DRAWER FOLDERS BAR -->
+    <HorizontalScrollView
+        android:id="@+id/hsv_drawer_folders"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:paddingTop="6dp"
+        android:paddingBottom="2dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:clipToPadding="false"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/ll_drawer_folders"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/tv_drawer_all_apps_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="All apps"
+        android:gravity="center_vertical|start"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:textSize="12.5sp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="@color/text_on_surface_secondary"
+        android:paddingTop="6dp"
+        android:paddingBottom="4dp"
+        android:visibility="gone" />
+</LinearLayout>

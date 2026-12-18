@@ -492,8 +492,64 @@ public final class IconPackHelper {
     }
 
     public static boolean isAppLocked(Context context, String pkg, String act) {
-        AppCustomOverride ov = getOverride(context, pkg, act);
-        return ov != null && ov.locked;
+        if (context == null || pkg == null || pkg.isEmpty()) return false;
+        Map<String, AppCustomOverride> all = getAllCustomOverrides(context);
+        if (act != null && !act.isEmpty()) {
+            AppCustomOverride ov = all.get(makeComponentKey(pkg, act));
+            if (ov != null && ov.locked) return true;
+        }
+        String prefix = pkg + "/";
+        for (Map.Entry<String, AppCustomOverride> e : all.entrySet()) {
+            if (e.getKey() != null && e.getKey().startsWith(prefix) && e.getValue() != null && e.getValue().locked) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setAppLocked(Context context, String pkg, String act, boolean locked) {
+        if (context == null || pkg == null || pkg.isEmpty()) return;
+        Map<String, AppCustomOverride> all = getAllCustomOverrides(context);
+        if (act != null && !act.isEmpty()) {
+            AppCustomOverride cur = all.get(makeComponentKey(pkg, act));
+            AppCustomOverride draft = new AppCustomOverride();
+            if (cur != null) {
+                draft.customLabel = cur.customLabel;
+                draft.customIconPack = cur.customIconPack;
+                draft.customIconDrawable = cur.customIconDrawable;
+                draft.swipeUpPkg = cur.swipeUpPkg;
+                draft.swipeUpAct = cur.swipeUpAct;
+                draft.swipeUpLabel = cur.swipeUpLabel;
+            }
+            draft.locked = locked;
+            saveOverride(context, pkg, act, draft);
+        }
+        if (!locked) {
+            // Clear any component-level lock flags for this package so unlock consistently unlocks the app
+            String prefix = pkg + "/";
+            for (Map.Entry<String, AppCustomOverride> e : all.entrySet()) {
+                if (e.getKey() != null && e.getKey().startsWith(prefix)
+                        && e.getValue() != null && e.getValue().locked) {
+                    AppCustomOverride v = e.getValue();
+                    v.locked = false;
+                    int slash = e.getKey().indexOf('/');
+                    String eAct = slash >= 0 ? e.getKey().substring(slash + 1) : "";
+                    saveOverride(context, pkg, eAct, v);
+                }
+            }
+        }
+    }
+
+    public static Set<String> getLockedPackages(Context context) {
+        Set<String> pkgs = new HashSet<>();
+        Map<String, AppCustomOverride> all = getAllCustomOverrides(context);
+        for (Map.Entry<String, AppCustomOverride> e : all.entrySet()) {
+            if (e.getValue() != null && e.getValue().locked && e.getKey() != null) {
+                int slash = e.getKey().indexOf('/');
+                pkgs.add(slash > 0 ? e.getKey().substring(0, slash) : e.getKey());
+            }
+        }
+        return pkgs;
     }
 
     public static void saveOverride(Context context, String pkg, String act, AppCustomOverride cfg) {

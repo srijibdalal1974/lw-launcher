@@ -202,16 +202,13 @@ public class HomeItemAdapter extends BaseAdapter {
             iconLp.height = iconSize;
             sizeTarget.setLayoutParams(iconLp);
         }
+        holder.tvLabel.setTypeface(LauncherTheme.resolveSystemTypeface(context, false, false, false));
         holder.tvLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize * labelScale);
         holder.tvLabel.setMaxLines((twoLineLabels && gridColumns <= 5) ? 2 : 1);
         holder.tvLabel.setSingleLine(!twoLineLabels || gridColumns > 5);
-        if (iconShadow) {
-            holder.tvLabel.setShadowLayer(2.5f * density, 0f, 1f * density, 0xA6000000);
-            sizeTarget.setElevation(2f * density);
-        } else {
-            holder.tvLabel.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
-            sizeTarget.setElevation(0f);
-        }
+        boolean isNight = LauncherTheme.isNightMode(context);
+        LauncherTheme.applyAdaptiveLabelContrast(context, holder.tvLabel, iconShadow, isNight);
+        sizeTarget.setElevation((iconShadow && LauncherTheme.getActiveSurfaceStyle(context) == LauncherTheme.SURFACE_PIXEL_CLEAN) ? 2f * density : 0f);
 
         LauncherItem item = getItem(position);
         convertView.animate().cancel();
@@ -232,6 +229,11 @@ public class HomeItemAdapter extends BaseAdapter {
             holder.ivIcon.setColorFilter(paused ? getSuspendedFilter() : null);
             holder.ivIcon.setAlpha(paused ? 0.55f : 1.0f);
             bindNotificationDot(holder.vDot, item, density);
+            String lockPkg = item.type == LauncherItem.TYPE_APP && item.appInfo != null
+                    ? item.appInfo.packageName
+                    : (item.type == LauncherItem.TYPE_SHORTCUT ? item.shortcutPackage : "");
+            String lockAct = item.type == LauncherItem.TYPE_APP && item.appInfo != null ? item.appInfo.activityName : "";
+            LauncherTheme.syncAppLockBadge(context, holder.flIconContainer, lockPkg, lockAct);
             UiMotion.attachIconTouchSpring(convertView, sizeTarget);
         } else {
             holder.tvLabel.setVisibility(View.INVISIBLE);
@@ -240,6 +242,7 @@ public class HomeItemAdapter extends BaseAdapter {
             holder.ivIcon.clearColorFilter();
             holder.ivIcon.setAlpha(1.0f);
             if (holder.vDot != null) holder.vDot.setVisibility(View.GONE);
+            LauncherTheme.syncAppLockBadge(context, holder.flIconContainer, "", "");
             sizeTarget.setScaleX(1.0f);
             sizeTarget.setScaleY(1.0f);
             UiMotion.attachIconTouchSpring(convertView, null);

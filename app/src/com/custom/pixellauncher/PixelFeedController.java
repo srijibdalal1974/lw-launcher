@@ -250,6 +250,7 @@ public final class PixelFeedController {
     private long lastStopOrPauseMs = 0L;
     private String lastRenderedTopLink = "";
     private boolean feedSessionActive = false;
+    private boolean swipeDragActive = false;
     private boolean isRefreshingFeed = false;
     private boolean isPullRefreshing = false;
     private int screenWidthPx = 720;
@@ -373,6 +374,14 @@ public final class PixelFeedController {
             super.requestDisallowInterceptTouchEvent(disallowIntercept);
         }
 
+        private void addScreenMovement(MotionEvent ev) {
+            if (vt == null || ev == null) return;
+            MotionEvent copy = MotionEvent.obtain(ev);
+            copy.setLocation(ev.getRawX(), ev.getRawY());
+            vt.addMovement(copy);
+            copy.recycle();
+        }
+
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             int action = ev.getActionMasked();
@@ -390,9 +399,9 @@ public final class PixelFeedController {
                     vt.recycle();
                 }
                 vt = VelocityTracker.obtain();
-                vt.addMovement(ev);
+                addScreenMovement(ev);
             } else if (action == MotionEvent.ACTION_MOVE) {
-                if (vt != null) vt.addMovement(ev);
+                addScreenMovement(ev);
                 float dx = ev.getRawX() - downX;
                 float dy = ev.getRawY() - downY;
                 if (!startedInCategoryBar
@@ -425,7 +434,7 @@ public final class PixelFeedController {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (vt != null) vt.addMovement(ev);
+            addScreenMovement(ev);
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_MOVE && draggingLeft) {
                 float dx = ev.getRawX() - lastX;
@@ -496,11 +505,11 @@ public final class PixelFeedController {
 
         feedContent = new LinearLayout(context);
         feedContent.setOrientation(LinearLayout.VERTICAL);
-        int hPad = Math.round(14 * density);
-        int topPad = Math.max(Math.round(44 * density), statusBarPad + Math.round(10 * density));
-        feedContent.setPadding(hPad, topPad, hPad, Math.round(48 * density));
+        int hPad = Math.round(16 * density);
+        int topPad = Math.max(Math.round(42 * density), statusBarPad + Math.round(10 * density));
+        feedContent.setPadding(0, topPad, 0, Math.round(48 * density));
 
-        // 1. Clean Google Discover Header
+        // 1. Pixel Launcher Google Discover Header ("Google" wordmark + right Account Avatar)
         LinearLayout topBar = new LinearLayout(context);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -508,264 +517,174 @@ public final class PixelFeedController {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         topLp.bottomMargin = Math.round(14 * density);
         topBar.setLayoutParams(topLp);
-        topBar.setPadding(Math.round(4 * density), 0, Math.round(4 * density), 0);
-
-        LinearLayout brandRow = new LinearLayout(context);
-        brandRow.setOrientation(LinearLayout.HORIZONTAL);
-        brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        brandRow.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        brandRow.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onOpenGoogleDiscover();
-            }
-        });
-
-        ImageView gLogo = new ImageView(context);
-        int gSize = Math.round(22 * density);
-        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(gSize, gSize);
-        gLp.setMarginEnd(Math.round(8 * density));
-        gLogo.setLayoutParams(gLp);
-        gLogo.setImageResource(R.drawable.ic_google_g);
-        brandRow.addView(gLogo);
+        topBar.setPadding(hPad, Math.round(4 * density), hPad, 0);
 
         tvFeedGreeting = new TextView(context);
-        tvFeedGreeting.setText("Google Discover");
-        tvFeedGreeting.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
-        tvFeedGreeting.setSingleLine(true);
-        tvFeedGreeting.setEllipsize(TextUtils.TruncateAt.END);
+        tvFeedGreeting.setText("Google");
+        tvFeedGreeting.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f);
         tvFeedGreeting.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tvFeedGreeting.setTag("feed_title");
-        brandRow.addView(tvFeedGreeting);
-        topBar.addView(brandRow);
-
-        int btnGap = Math.round(6 * density);
-
-        // Search button
-        FrameLayout btnSearchCircle = createHeaderCircleButton(R.drawable.ic_search, density, isNight, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onOpenSearch();
-            }
-        });
-        btnSearchCircle.setContentDescription("Search apps and web");
-        ((LinearLayout.LayoutParams) btnSearchCircle.getLayoutParams()).setMarginEnd(btnGap);
-        topBar.addView(btnSearchCircle);
-
-        // Gemini button
-        FrameLayout btnGeminiCircle = createHeaderCircleButton(R.drawable.ic_sparkle, density, isNight, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onOpenGemini();
-            }
-        });
-        btnGeminiCircle.setContentDescription("Open Gemini");
-        ((LinearLayout.LayoutParams) btnGeminiCircle.getLayoutParams()).setMarginEnd(btnGap);
-        topBar.addView(btnGeminiCircle);
-
-        // Google Account Sign-In / Profile button
-        btnAccountCircle = createAccountCircleButton(density);
-        ((LinearLayout.LayoutParams) btnAccountCircle.getLayoutParams()).setMarginEnd(btnGap);
-        topBar.addView(btnAccountCircle);
-
-        // Close button (backup alongside swipe-left gesture)
-        FrameLayout btnCloseCircle = createHeaderCircleButton(R.drawable.ic_close, density, isNight, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onRequestCloseFeed();
-            }
-        });
-        btnCloseCircle.setContentDescription("Close Discover feed");
-        topBar.addView(btnCloseCircle);
-
-        feedContent.addView(topBar);
-
-        // 1b. Original Discover Search Capsule ("Search Google, news, topics...")
-        LinearLayout searchCapsule = new LinearLayout(context);
-        searchCapsule.setOrientation(LinearLayout.HORIZONTAL);
-        searchCapsule.setGravity(Gravity.CENTER_VERTICAL);
-        searchCapsule.setTag("feed_card");
-        LinearLayout.LayoutParams scCapsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(46 * density));
-        scCapsLp.bottomMargin = Math.round(12 * density);
-        searchCapsule.setLayoutParams(scCapsLp);
-        searchCapsule.setPadding(Math.round(14 * density), 0, Math.round(14 * density), 0);
-        searchCapsule.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.onOpenSearch();
-            }
-        });
-
-        ImageView scIcon = new ImageView(context);
-        int scIconSz = Math.round(18 * density);
-        LinearLayout.LayoutParams scIconLp = new LinearLayout.LayoutParams(scIconSz, scIconSz);
-        scIconLp.setMarginEnd(Math.round(10 * density));
-        scIcon.setLayoutParams(scIconLp);
-        scIcon.setImageResource(R.drawable.ic_search);
-        scIcon.setTag("feed_icon_tint");
-        searchCapsule.addView(scIcon);
-
-        TextView scHint = new TextView(context);
-        scHint.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        scHint.setText("Search web, news & topics");
-        scHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        scHint.setTag("feed_subtext");
-        searchCapsule.addView(scHint);
-
-        ImageView scLens = new ImageView(context);
-        scLens.setLayoutParams(new LinearLayout.LayoutParams(scIconSz, scIconSz));
-        scLens.setImageResource(R.drawable.ic_sparkle);
-        scLens.setTag("feed_accent_icon");
-        scLens.setOnClickListener(new View.OnClickListener() {
+        tvFeedGreeting.setLetterSpacing(-0.02f);
+        tvFeedGreeting.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tvFeedGreeting.setTag("feed_wordmark");
+        tvFeedGreeting.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.onOpenGoogleDiscover();
             }
         });
-        searchCapsule.addView(scLens);
-        feedContent.addView(searchCapsule);
+        topBar.addView(tvFeedGreeting);
 
-        // 2. Sleek Glance Strip (Weather + Agenda)
+        btnAccountCircle = createAccountCircleButton(density);
+        topBar.addView(btnAccountCircle);
+        feedContent.addView(topBar);
+
+        // 2. Horizontal Outlined Glance Cards Strip (matching Pixel Discover Weather / Agenda / Feed)
+        HorizontalScrollView hsvGlanceCards = new HorizontalScrollView(context);
+        hsvGlanceCards.setHorizontalScrollBarEnabled(false);
+        hsvGlanceCards.setClipToPadding(false);
+        hsvGlanceCards.setPadding(hPad, 0, hPad, Math.round(14 * density));
+
         LinearLayout glanceRow = new LinearLayout(context);
         glanceRow.setOrientation(LinearLayout.HORIZONTAL);
         glanceRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams grLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        grLp.bottomMargin = Math.round(12 * density);
-        glanceRow.setLayoutParams(grLp);
 
-        LinearLayout weatherPill = new LinearLayout(context);
-        weatherPill.setOrientation(LinearLayout.HORIZONTAL);
-        weatherPill.setGravity(Gravity.CENTER_VERTICAL);
-        weatherPill.setTag("feed_card");
-        LinearLayout.LayoutParams wpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f);
-        wpLp.setMarginEnd(Math.round(8 * density));
-        weatherPill.setLayoutParams(wpLp);
-        int pillPadH = Math.round(13 * density);
-        int pillPadV = Math.round(10 * density);
-        weatherPill.setPadding(pillPadH, pillPadV, pillPadH, pillPadV);
-        weatherPill.setOnClickListener(new View.OnClickListener() {
+        // Glance Card 1: Weather
+        LinearLayout weatherCard = new LinearLayout(context);
+        weatherCard.setOrientation(LinearLayout.VERTICAL);
+        weatherCard.setTag("feed_outline_card");
+        LinearLayout.LayoutParams wcLp = new LinearLayout.LayoutParams(
+                Math.round(176 * density), Math.round(78 * density));
+        wcLp.setMarginEnd(Math.round(10 * density));
+        weatherCard.setLayoutParams(wcLp);
+        weatherCard.setPadding(Math.round(14 * density), Math.round(10 * density),
+                Math.round(14 * density), Math.round(10 * density));
+        weatherCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.onOpenWeather();
             }
         });
 
-        ivFeedWeatherIcon = new ImageView(context);
-        int wIconSize = Math.round(28 * density);
-        LinearLayout.LayoutParams wiLp = new LinearLayout.LayoutParams(wIconSize, wIconSize);
-        wiLp.setMarginEnd(Math.round(10 * density));
-        ivFeedWeatherIcon.setLayoutParams(wiLp);
-        ivFeedWeatherIcon.setImageResource(R.drawable.ic_glance_partly_cloudy_day);
-        weatherPill.addView(ivFeedWeatherIcon);
-
-        LinearLayout wTextCol = new LinearLayout(context);
-        wTextCol.setOrientation(LinearLayout.VERTICAL);
-        tvFeedWeatherTemp = new TextView(context);
-        tvFeedWeatherTemp.setText("--°");
-        tvFeedWeatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tvFeedWeatherTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tvFeedWeatherTemp.setTag("feed_title");
-        wTextCol.addView(tvFeedWeatherTemp);
-
         tvFeedWeatherDesc = new TextView(context);
         tvFeedWeatherDesc.setText("Weather");
-        tvFeedWeatherDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvFeedWeatherDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tvFeedWeatherDesc.setSingleLine(true);
         tvFeedWeatherDesc.setEllipsize(TextUtils.TruncateAt.END);
-        tvFeedWeatherDesc.setTag("feed_subtext");
-        wTextCol.addView(tvFeedWeatherDesc);
-        weatherPill.addView(wTextCol);
-        glanceRow.addView(weatherPill);
+        tvFeedWeatherDesc.setTag("feed_title");
+        weatherCard.addView(tvFeedWeatherDesc);
 
-        LinearLayout agendaPill = new LinearLayout(context);
-        agendaPill.setOrientation(LinearLayout.HORIZONTAL);
-        agendaPill.setGravity(Gravity.CENTER_VERTICAL);
-        agendaPill.setTag("feed_card");
-        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f);
-        agendaPill.setLayoutParams(apLp);
-        agendaPill.setPadding(pillPadH, pillPadV, pillPadH, pillPadV);
-        agendaPill.setOnClickListener(new View.OnClickListener() {
+        LinearLayout wBottom = new LinearLayout(context);
+        wBottom.setOrientation(LinearLayout.HORIZONTAL);
+        wBottom.setGravity(Gravity.CENTER_VERTICAL);
+        wBottom.setPadding(0, Math.round(6 * density), 0, 0);
+
+        tvFeedWeatherTemp = new TextView(context);
+        tvFeedWeatherTemp.setText("--°");
+        tvFeedWeatherTemp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
+        tvFeedWeatherTemp.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        tvFeedWeatherTemp.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tvFeedWeatherTemp.setTag("feed_title");
+        wBottom.addView(tvFeedWeatherTemp);
+
+        ivFeedWeatherIcon = new ImageView(context);
+        int wIconSize = Math.round(24 * density);
+        ivFeedWeatherIcon.setLayoutParams(new LinearLayout.LayoutParams(wIconSize, wIconSize));
+        ivFeedWeatherIcon.setImageResource(R.drawable.ic_glance_partly_cloudy_day);
+        wBottom.addView(ivFeedWeatherIcon);
+        weatherCard.addView(wBottom);
+        glanceRow.addView(weatherCard);
+
+        // Glance Card 2: Agenda / Context
+        LinearLayout agendaCard = new LinearLayout(context);
+        agendaCard.setOrientation(LinearLayout.VERTICAL);
+        agendaCard.setTag("feed_outline_card");
+        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(
+                Math.round(176 * density), Math.round(78 * density));
+        acLp.setMarginEnd(Math.round(10 * density));
+        agendaCard.setLayoutParams(acLp);
+        agendaCard.setPadding(Math.round(14 * density), Math.round(10 * density),
+                Math.round(14 * density), Math.round(10 * density));
+        agendaCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.onOpenCalendar();
             }
         });
 
+        LinearLayout agTop = new LinearLayout(context);
+        agTop.setOrientation(LinearLayout.HORIZONTAL);
+        agTop.setGravity(Gravity.CENTER_VERTICAL);
         ImageView calIcon = new ImageView(context);
-        int calSize = Math.round(20 * density);
+        int calSize = Math.round(14 * density);
         LinearLayout.LayoutParams calLp = new LinearLayout.LayoutParams(calSize, calSize);
-        calLp.setMarginEnd(Math.round(8 * density));
+        calLp.setMarginEnd(Math.round(6 * density));
         calIcon.setLayoutParams(calLp);
         calIcon.setImageResource(R.drawable.ic_calendar);
-        calIcon.setColorFilter(LauncherTheme.accentPrimary(context, isNight));
         calIcon.setTag("feed_accent_icon");
-        agendaPill.addView(calIcon);
+        agTop.addView(calIcon);
+        TextView tvAgHdr = new TextView(context);
+        tvAgHdr.setText("At a Glance");
+        tvAgHdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvAgHdr.setTag("feed_subtext");
+        agTop.addView(tvAgHdr);
+        agendaCard.addView(agTop);
 
         tvFeedBriefing = new TextView(context);
         tvFeedBriefing.setText("All clear today");
-        tvFeedBriefing.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvFeedBriefing.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tvFeedBriefing.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tvFeedBriefing.setMaxLines(2);
         tvFeedBriefing.setEllipsize(TextUtils.TruncateAt.END);
+        tvFeedBriefing.setPadding(0, Math.round(6 * density), 0, 0);
         tvFeedBriefing.setTag("feed_title");
-        agendaPill.addView(tvFeedBriefing);
-        glanceRow.addView(agendaPill);
+        agendaCard.addView(tvFeedBriefing);
+        glanceRow.addView(agendaCard);
 
-        feedContent.addView(glanceRow);
-
-        // 3. Compact Top Apps Strip
-        llFeedFrequentApps = new LinearLayout(context);
-        llFeedFrequentApps.setOrientation(LinearLayout.HORIZONTAL);
-        llFeedFrequentApps.setGravity(Gravity.CENTER);
-        llFeedFrequentApps.setTag("feed_card");
-        LinearLayout.LayoutParams faLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        faLp.bottomMargin = Math.round(12 * density);
-        llFeedFrequentApps.setLayoutParams(faLp);
-        llFeedFrequentApps.setPadding(Math.round(8 * density), Math.round(8 * density),
-                Math.round(8 * density), Math.round(8 * density));
-        llFeedFrequentApps.setVisibility(View.GONE);
-        feedContent.addView(llFeedFrequentApps);
-
-        // 4. Category Filter Chips
-        hsvCategoryChips = new HorizontalScrollView(context);
-        hsvCategoryChips.setHorizontalScrollBarEnabled(false);
-        LinearLayout.LayoutParams hsvLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hsvLp.bottomMargin = Math.round(12 * density);
-        hsvCategoryChips.setLayoutParams(hsvLp);
-
-        llCategoryChips = new LinearLayout(context);
-        llCategoryChips.setOrientation(LinearLayout.HORIZONTAL);
-        hsvCategoryChips.addView(llCategoryChips);
-        feedContent.addView(hsvCategoryChips);
-
-        // 5. Google Sign-In Card (shown when signed out) & Signed-In Sync Strip (shown when signed in)
-        cardGoogleSignIn = buildGoogleSignInBannerCard(density);
-        feedContent.addView(cardGoogleSignIn);
-
-        tvSignedInStrip = new TextView(context);
-        tvSignedInStrip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tvSignedInStrip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tvSignedInStrip.setSingleLine(true);
-        tvSignedInStrip.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        tvSignedInStrip.setPadding(Math.round(14 * density), Math.round(8 * density),
-                Math.round(14 * density), Math.round(8 * density));
-        LinearLayout.LayoutParams sisLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sisLp.bottomMargin = Math.round(10 * density);
-        tvSignedInStrip.setLayoutParams(sisLp);
-        tvSignedInStrip.setTag("feed_card");
-        tvSignedInStrip.setOnClickListener(new View.OnClickListener() {
+        // Glance Card 3: Feed Topics / Saved quick jump
+        LinearLayout feedModeCard = new LinearLayout(context);
+        feedModeCard.setOrientation(LinearLayout.VERTICAL);
+        feedModeCard.setTag("feed_outline_card");
+        LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(
+                Math.round(158 * density), Math.round(78 * density));
+        feedModeCard.setLayoutParams(fcLp);
+        feedModeCard.setPadding(Math.round(14 * density), Math.round(10 * density),
+                Math.round(14 * density), Math.round(10 * density));
+        feedModeCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showGoogleAccountDialog();
+                showDiscoverCategoryAndAccountSheet();
             }
         });
-        feedContent.addView(tvSignedInStrip);
+        TextView tvFeedTag = new TextView(context);
+        tvFeedTag.setText("Discover");
+        tvFeedTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvFeedTag.setTag("feed_subtext");
+        feedModeCard.addView(tvFeedTag);
+        TextView tvTopicsVal = new TextView(context);
+        tvTopicsVal.setText("Topics & Saved");
+        tvTopicsVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        tvTopicsVal.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tvTopicsVal.setPadding(0, Math.round(6 * density), 0, 0);
+        tvTopicsVal.setTag("feed_title");
+        feedModeCard.addView(tvTopicsVal);
+        glanceRow.addView(feedModeCard);
 
-        // 6. Discover Stories List
+        hsvGlanceCards.addView(glanceRow);
+        feedContent.addView(hsvGlanceCards);
+
+        // Hidden internal containers retained cleanly for state compatibility
+        llFeedFrequentApps = new LinearLayout(context);
+        llFeedFrequentApps.setVisibility(View.GONE);
+        hsvCategoryChips = new HorizontalScrollView(context);
+        hsvCategoryChips.setVisibility(View.GONE);
+        llCategoryChips = new LinearLayout(context);
+        hsvCategoryChips.addView(llCategoryChips);
+        cardGoogleSignIn = new LinearLayout(context);
+        cardGoogleSignIn.setVisibility(View.GONE);
+        tvSignedInStrip = new TextView(context);
+        tvSignedInStrip.setVisibility(View.GONE);
+
+        // 3. Full-Bleed Discover Stories List
         llStoriesContainer = new LinearLayout(context);
         llStoriesContainer.setOrientation(LinearLayout.VERTICAL);
         feedContent.addView(llStoriesContainer);
@@ -774,7 +693,7 @@ public final class PixelFeedController {
         feedScroll.addView(feedContent);
         feedContainer.addView(feedScroll);
 
-        // 7. Floating Pull-to-Refresh Pill at top center
+        // 4. Floating Pull-to-Refresh Pill at top center
         pullRefreshPill = buildPullRefreshPill(density, statusBarPad);
         feedContainer.addView(pullRefreshPill);
 
@@ -810,14 +729,44 @@ public final class PixelFeedController {
         btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (TextUtils.isEmpty(signedInAccountEmail)) {
-                    host.onRequestGoogleFeedSignIn();
-                } else {
-                    showGoogleAccountDialog();
-                }
+                showDiscoverCategoryAndAccountSheet();
             }
         });
         return btn;
+    }
+
+    private void showDiscoverCategoryAndAccountSheet() {
+        final Activity act = hostActivityRef.get();
+        if (act == null || act.isFinishing()) return;
+        final List<String> opts = new ArrayList<>();
+        for (String[] cat : DISCOVER_CATEGORIES) {
+            opts.add("Feed: " + cat[0]);
+        }
+        opts.add(TextUtils.isEmpty(signedInAccountEmail) ? "Sign in with Google" : "Google Profile (" + signedInAccountEmail + ")");
+        opts.add("Open Full Google App");
+
+        new AlertDialog.Builder(act)
+                .setTitle("Discover")
+                .setItems(opts.toArray(new CharSequence[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which < DISCOVER_CATEGORIES.length) {
+                            activeCategoryIdx = which;
+                            openSessionSeq++;
+                            loadStoriesForCategory(which, false, false, false);
+                        } else if (which == DISCOVER_CATEGORIES.length) {
+                            if (TextUtils.isEmpty(signedInAccountEmail)) {
+                                host.onRequestGoogleFeedSignIn();
+                            } else {
+                                showGoogleAccountDialog();
+                            }
+                        } else {
+                            host.onOpenGoogleDiscover();
+                        }
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private LinearLayout buildGoogleSignInBannerCard(float density) {
@@ -1077,8 +1026,42 @@ public final class PixelFeedController {
      * Immediately rotates & promotes fresh unseen cards, and runs an auto-refresh
      * across rotated RSS sources so content always changes when Discover opens.
      */
+    public void prepareForPeekDrag() {
+        swipeDragActive = true;
+        if (!feedSessionActive) {
+            feedSessionActive = true;
+            openSessionSeq++;
+            if (feedScroll != null) {
+                feedScroll.scrollTo(0, 0);
+                feedScroll.setTranslationY(0f);
+            }
+            syncGoogleAccountUi();
+            List<StoryItem> cached = storyCache.get(activeCategoryIdx);
+            if (cached != null && !cached.isEmpty()) {
+                List<StoryItem> rotated = rotateAndDiversifyStories(cached, openSessionSeq);
+                storyCache.put(activeCategoryIdx, rotated);
+                recordShownTopHeroes(rotated, 3);
+                renderStories(rotated);
+            }
+        }
+    }
+
+    public void setSwipeDragActive(boolean active) {
+        this.swipeDragActive = active;
+    }
+
     public void onFeedOpened() {
-        if (feedSessionActive) return;
+        swipeDragActive = false;
+        if (feedSessionActive) {
+            List<StoryItem> cached = storyCache.get(activeCategoryIdx);
+            if (cached != null && !cached.isEmpty()) {
+                showRefreshPillSpinner("Updating Discover…", false);
+                loadStoriesForCategory(activeCategoryIdx, true, true, false);
+            } else {
+                loadStoriesForCategory(activeCategoryIdx, true, false, false);
+            }
+            return;
+        }
         feedSessionActive = true;
         performOpenAutoRefresh();
     }
@@ -1120,6 +1103,7 @@ public final class PixelFeedController {
     }
 
     public void onFeedClosed() {
+        swipeDragActive = false;
         feedSessionActive = false;
         isRefreshingFeed = false;
         isPullRefreshing = false;
@@ -1235,10 +1219,10 @@ public final class PixelFeedController {
                             }
                             storyCache.put(catIdx, finalStories);
                             cacheTimestamps.put(catIdx, System.currentTimeMillis());
-                            boolean safeToReplace = !silentMode
+                            boolean safeToReplace = !swipeDragActive && (!silentMode
                                     || fromPullRefresh
                                     || (hasNewHeadline && (feedScroll == null
-                                            || feedScroll.getScrollY() < Math.round(96 * context.getResources().getDisplayMetrics().density)));
+                                            || feedScroll.getScrollY() < Math.round(96 * context.getResources().getDisplayMetrics().density))));
                             if (safeToReplace) {
                                 recordShownTopHeroes(finalStories, 3);
                                 renderStories(finalStories);
@@ -1909,7 +1893,7 @@ public final class PixelFeedController {
             skeleton.setTag("feed_card");
             LinearLayout.LayoutParams skLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            skLp.bottomMargin = Math.round(14 * density);
+            skLp.setMargins(Math.round(16 * density), 0, Math.round(16 * density), Math.round(14 * density));
             skeleton.setLayoutParams(skLp);
             skeleton.setBackground(LauncherTheme.makeRoundedRectDrawable(
                     LauncherTheme.cardSurfaceColor(context, isNight),
@@ -1943,6 +1927,10 @@ public final class PixelFeedController {
         LinearLayout errCard = new LinearLayout(context);
         errCard.setOrientation(LinearLayout.VERTICAL);
         errCard.setTag("feed_card");
+        LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ecLp.setMargins(Math.round(16 * density), Math.round(8 * density), Math.round(16 * density), 0);
+        errCard.setLayoutParams(ecLp);
         errCard.setPadding(Math.round(18 * density), Math.round(20 * density),
                 Math.round(18 * density), Math.round(20 * density));
         errCard.setBackground(LauncherTheme.makeRoundedRectDrawable(
@@ -1976,6 +1964,10 @@ public final class PixelFeedController {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setTag("feed_card");
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scLp.setMargins(Math.round(16 * density), Math.round(8 * density), Math.round(16 * density), 0);
+        card.setLayoutParams(scLp);
         card.setPadding(Math.round(18 * density), Math.round(22 * density),
                 Math.round(18 * density), Math.round(22 * density));
         card.setBackground(LauncherTheme.makeRoundedRectDrawable(
@@ -2019,10 +2011,9 @@ public final class PixelFeedController {
 
         final float density = context.getResources().getDisplayMetrics().density;
         final boolean isNight = LauncherTheme.isNightMode(context);
-        int cardFill = LauncherTheme.cardSurfaceColor(context, isNight);
-        int cardStroke = LauncherTheme.cardStrokeColor(context, isNight);
         final float cornerPx = 20f * density;
-        final int heroHeightPx = Math.max(Math.round(176 * density), Math.round((screenWidthPx - 28 * density) * 0.54f));
+        final int hMargin = Math.round(16 * density);
+        final int heroHeightPx = Math.max(Math.round(182 * density), Math.round((screenWidthPx - 32 * density) * 0.56f));
         Set<String> savedLinks = loadSavedLinkSet();
 
         for (int i = startIdx; i < endIdx; i++) {
@@ -2033,21 +2024,21 @@ public final class PixelFeedController {
             card.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cLp.bottomMargin = Math.round(14 * density);
             card.setLayoutParams(cLp);
-            card.setTag("feed_card");
-            card.setBackground(LauncherTheme.makeRoundedRectDrawable(cardFill, cardStroke, cornerPx, 1f * density));
-            card.setClipToOutline(true);
-            card.setOutlineProvider(new ViewOutlineProvider() {
+
+            final ImageView ivHero = new ImageView(context);
+            LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, heroHeightPx);
+            hLp.setMargins(hMargin, Math.round(14 * density), hMargin, 0);
+            ivHero.setLayoutParams(hLp);
+            ivHero.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            ivHero.setClipToOutline(true);
+            ivHero.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerPx);
                 }
             });
-
-            final ImageView ivHero = new ImageView(context);
-            ivHero.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heroHeightPx));
-            ivHero.setScaleType(ImageView.ScaleType.CENTER_CROP);
             ivHero.setBackgroundColor(isNight ? 0x16FFFFFF : 0x0C000000);
             if (!TextUtils.isEmpty(s.imageUrl) || index < 20) {
                 ivHero.setVisibility(View.VISIBLE);
@@ -2059,14 +2050,13 @@ public final class PixelFeedController {
 
             LinearLayout body = new LinearLayout(context);
             body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(Math.round(16 * density), Math.round(13 * density),
-                    Math.round(16 * density), Math.round(13 * density));
+            body.setPadding(hMargin, Math.round(12 * density), hMargin, Math.round(14 * density));
 
             TextView tvTitle = new TextView(context);
             tvTitle.setText(s.title);
-            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-            tvTitle.setLineSpacing(0f, 1.2f);
-            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f);
+            tvTitle.setLineSpacing(0f, 1.22f);
+            tvTitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             tvTitle.setTextColor(LauncherTheme.textPrimary(isNight));
             tvTitle.setMaxLines(3);
             tvTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -2082,14 +2072,14 @@ public final class PixelFeedController {
             footer.setLayoutParams(fLp);
 
             TextView pubBadge = new TextView(context);
-            String badgeChar = TextUtils.isEmpty(s.source) ? "D" : s.source.substring(0, 1).toUpperCase(Locale.US);
+            String badgeChar = TextUtils.isEmpty(s.source) ? "G" : s.source.substring(0, 1).toUpperCase(Locale.US);
             pubBadge.setText(badgeChar);
-            pubBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            pubBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
             pubBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             pubBadge.setGravity(Gravity.CENTER);
             int badgeSize = Math.round(18 * density);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(badgeSize, badgeSize);
-            bLp.setMarginEnd(Math.round(7 * density));
+            bLp.setMarginEnd(Math.round(8 * density));
             pubBadge.setLayoutParams(bLp);
             pubBadge.setBackground(LauncherTheme.makeRoundedRectDrawable(
                     LauncherTheme.accentContainer(context, isNight), Color.TRANSPARENT, badgeSize * 0.5f, 0f));
@@ -2101,39 +2091,46 @@ public final class PixelFeedController {
             tvMeta.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             String src = TextUtils.isEmpty(s.source) ? "Discover" : s.source;
             tvMeta.setText(src + " • " + s.pubDate);
-            tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             tvMeta.setTextColor(LauncherTheme.textSecondary(isNight));
             tvMeta.setSingleLine(true);
             tvMeta.setEllipsize(TextUtils.TruncateAt.END);
             tvMeta.setTag("feed_subtext");
             footer.addView(tvMeta);
 
-            final boolean initiallySaved = savedLinks.contains(s.link);
-            final TextView btnSave = new TextView(context);
-            btnSave.setText(initiallySaved ? "Saved" : "Save");
-            btnSave.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            btnSave.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            btnSave.setTextColor(LauncherTheme.accentPrimary(context, isNight));
-            btnSave.setPadding(Math.round(8 * density), Math.round(4 * density),
-                    Math.round(8 * density), Math.round(4 * density));
-            btnSave.setTag("feed_share_text");
+            final int actBtnSz = Math.round(32 * density);
+            final int actPad = Math.round(7 * density);
+            final boolean[] savedState = new boolean[]{savedLinks.contains(s.link)};
+            final ImageView btnSave = new ImageView(context);
+            btnSave.setLayoutParams(new LinearLayout.LayoutParams(actBtnSz, actBtnSz));
+            btnSave.setPadding(actPad, actPad, actPad, actPad);
+            btnSave.setImageResource(R.drawable.ic_thumb_up);
+            btnSave.setTag(savedState[0] ? "feed_accent_icon" : "feed_icon_tint");
+            btnSave.setColorFilter(savedState[0]
+                    ? LauncherTheme.accentPrimary(context, isNight)
+                    : LauncherTheme.iconSecondary(isNight));
+            btnSave.setBackgroundResource(R.drawable.popup_item_bg);
             btnSave.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     boolean nowSaved = toggleSavedStory(s);
-                    btnSave.setText(nowSaved ? "Saved" : "Save");
+                    savedState[0] = nowSaved;
+                    btnSave.setTag(nowSaved ? "feed_accent_icon" : "feed_icon_tint");
+                    btnSave.setColorFilter(nowSaved
+                            ? LauncherTheme.accentPrimary(context, isNight)
+                            : LauncherTheme.iconSecondary(LauncherTheme.isNightMode(context)));
                     Toast.makeText(context, nowSaved ? "Saved to Discover" : "Removed from Saved", Toast.LENGTH_SHORT).show();
                 }
             });
             footer.addView(btnSave);
 
-            TextView btnHide = new TextView(context);
-            btnHide.setText("Hide");
-            btnHide.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            btnHide.setTextColor(LauncherTheme.textSecondary(isNight));
-            btnHide.setPadding(Math.round(6 * density), Math.round(4 * density),
-                    Math.round(6 * density), Math.round(4 * density));
-            btnHide.setTag("feed_subtext");
+            ImageView btnHide = new ImageView(context);
+            btnHide.setLayoutParams(new LinearLayout.LayoutParams(actBtnSz, actBtnSz));
+            btnHide.setPadding(actPad, actPad, actPad, actPad);
+            btnHide.setImageResource(R.drawable.ic_thumb_down);
+            btnHide.setTag("feed_icon_tint");
+            btnHide.setColorFilter(LauncherTheme.iconSecondary(isNight));
+            btnHide.setBackgroundResource(R.drawable.popup_item_bg);
             btnHide.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -2146,24 +2143,50 @@ public final class PixelFeedController {
             });
             footer.addView(btnHide);
 
-            TextView btnShare = new TextView(context);
-            btnShare.setText("Share");
-            btnShare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            btnShare.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            btnShare.setTextColor(LauncherTheme.accentPrimary(context, isNight));
-            btnShare.setPadding(Math.round(8 * density), Math.round(4 * density),
-                    Math.round(4 * density), Math.round(4 * density));
-            btnShare.setTag("feed_share_text");
-            btnShare.setOnClickListener(new View.OnClickListener() {
+            ImageView btnMore = new ImageView(context);
+            btnMore.setLayoutParams(new LinearLayout.LayoutParams(actBtnSz, actBtnSz));
+            btnMore.setPadding(actPad, actPad, actPad, actPad);
+            btnMore.setImageResource(R.drawable.ic_more_vert);
+            btnMore.setTag("feed_icon_tint");
+            btnMore.setColorFilter(LauncherTheme.iconSecondary(isNight));
+            btnMore.setBackgroundResource(R.drawable.popup_item_bg);
+            btnMore.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    shareStory(s);
+                    Activity act = hostActivityRef.get();
+                    if (act == null || act.isFinishing()) {
+                        shareStory(s);
+                        return;
+                    }
+                    String[] actions = new String[]{
+                            savedState[0] ? "Unsave story" : "Save story",
+                            "Share",
+                            "Not interested",
+                            "Discover settings"
+                    };
+                    new AlertDialog.Builder(act)
+                            .setItems(actions, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d, int w) {
+                                    if (w == 0) btnSave.performClick();
+                                    else if (w == 1) shareStory(s);
+                                    else if (w == 2) btnHide.performClick();
+                                    else showDiscoverCategoryAndAccountSheet();
+                                }
+                            })
+                            .show();
                 }
             });
-            footer.addView(btnShare);
+            footer.addView(btnMore);
 
             body.addView(footer);
             card.addView(body);
+
+            View divider = new View(context);
+            divider.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(0.75f * density))));
+            divider.setTag("feed_divider");
+            card.addView(divider);
 
             card.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -2171,7 +2194,7 @@ public final class PixelFeedController {
                     try {
                         Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(s.link));
                         viewIntent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",
-                                LauncherTheme.isNightMode(context) ? 0xFF131314 : 0xFFF8F9FA);
+                                LauncherTheme.isNightMode(context) ? 0xFF131314 : 0xFFFFFFFF);
                         viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         context.startActivity(viewIntent);
                     } catch (Throwable ignored) {}
@@ -2193,8 +2216,8 @@ public final class PixelFeedController {
         footerRow.setTag("feed_footer_actions");
         LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fLp.topMargin = Math.round(4 * density);
-        fLp.bottomMargin = Math.round(12 * density);
+        fLp.setMargins(Math.round(16 * density), Math.round(14 * density),
+                Math.round(16 * density), Math.round(12 * density));
         footerRow.setLayoutParams(fLp);
 
         boolean hasMore = renderedUpToIndex < activeRenderedStories.size();
@@ -2474,11 +2497,14 @@ public final class PixelFeedController {
         final float density = context.getResources().getDisplayMetrics().density;
         int style = LauncherTheme.getActiveSurfaceStyle(context);
         if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
-            feedContainer.setBackgroundColor(isNight ? 0x7A0C121D : 0xA8ECF2FC);
+            feedContainer.setBackgroundColor(LauncherTheme.withAlpha(
+                    LauncherTheme.resolvePixelBlurBaseTone(context, isNight, false), isNight ? 0x62 : 0x7C));
+        } else if (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) {
+            feedContainer.setBackgroundColor(isNight ? 0x22080E18 : 0x26EAF4FF);
         } else if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
             feedContainer.setBackgroundColor(isNight ? 0xFF000000 : 0xFFFFFFFF);
         } else {
-            feedContainer.setBackgroundColor(isNight ? 0xF7131314 : 0xF7F8F9FA);
+            feedContainer.setBackgroundColor(isNight ? 0xFF131314 : 0xFFFFFFFF);
         }
         int cardFill;
         int cardStroke;
@@ -2494,8 +2520,8 @@ public final class PixelFeedController {
         int accentPrimary = LauncherTheme.accentPrimary(context, isNight);
 
         if (pullRefreshPill != null) {
-            if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
-                pullRefreshPill.setBackground(LauncherTheme.makeLiquidGlassDrawable(isNight, 22f * density, 22f * density, 1f * density, false));
+            if (LauncherTheme.isLiquidGlass(style)) {
+                pullRefreshPill.setBackground(LauncherTheme.makeSurfaceCardDrawable(context, isNight, 22f));
             } else {
                 pullRefreshPill.setBackground(LauncherTheme.makeRoundedRectDrawable(cardFill, cardStroke, 22f * density, 1f * density));
             }
@@ -2520,9 +2546,11 @@ public final class PixelFeedController {
 
         if (feedContent != null) {
             applyThemeRecursive(feedContent, style, isNight, cardFill, cardStroke, accentFill, onAccent, accentPrimary, density);
+            LauncherTheme.applySystemFontToViewTree(context, feedContent);
         }
         if (pullRefreshPill != null) {
             applyThemeRecursive(pullRefreshPill, style, isNight, cardFill, cardStroke, accentFill, onAccent, accentPrimary, density);
+            LauncherTheme.applySystemFontToViewTree(context, pullRefreshPill);
         }
     }
 
@@ -2530,11 +2558,19 @@ public final class PixelFeedController {
                                      int accentFill, int onAccent, int accentPrimary, float density) {
         Object tag = v.getTag();
         if ("feed_card".equals(tag)) {
-            if (style == LauncherTheme.SURFACE_LIQUID_GLASS) {
-                v.setBackground(LauncherTheme.makeLiquidGlassDrawable(isNight, 20f * density, 20f * density, 1f * density, false));
+            if (LauncherTheme.isLiquidGlass(style)) {
+                v.setBackground(LauncherTheme.makeSurfaceCardDrawable(context, isNight, 20f));
             } else {
                 v.setBackground(LauncherTheme.makeRoundedRectDrawable(cardFill, cardStroke, 20f * density, 1f * density));
             }
+        } else if ("feed_outline_card".equals(tag)) {
+            int outlineStroke = isNight ? 0x36FFFFFF : 0x20000000;
+            v.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                    Color.TRANSPARENT, outlineStroke, 16f * density, 1f * density));
+        } else if ("feed_divider".equals(tag)) {
+            v.setBackgroundColor(isNight ? 0x1AFFFFFF : 0x12000000);
+        } else if ("feed_wordmark".equals(tag) && v instanceof TextView) {
+            ((TextView) v).setTextColor(isNight ? 0xFFE8EAED : 0xFF5F6368);
         } else if ("feed_circle_btn".equals(tag)) {
             v.setBackground(LauncherTheme.makeRoundedRectDrawable(cardFill, cardStroke, 17f * density, 1f * density));
         } else if ("feed_icon_tint".equals(tag) && v instanceof ImageView) {

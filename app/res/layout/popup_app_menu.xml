@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/popup_root"
-    android:layout_width="256dp"
+    android:layout_width="252dp"
     android:layout_height="wrap_content"
     android:background="@drawable/popup_menu_bg"
     android:orientation="vertical"
@@ -19,20 +19,93 @@
         android:background="@drawable/card_rounded_bg"
         android:visibility="gone" />
 
-    <!-- DYNAMIC APP SHORTCUTS (DYNAMIC) -->
+    <!-- PIXEL CONSOLIDATED TOP ICON ACTION PILL BAR (Info | Drag | Widgets | Customize) -->
     <LinearLayout
-        android:id="@+id/ll_popup_shortcuts"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_marginBottom="4dp"
-        android:visibility="gone" />
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="6dp">
 
-    <!-- APP INFO -->
+        <FrameLayout
+            android:id="@+id/popup_item_info"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/popup_item_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="App Info">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_info"
+                android:tint="@color/icon_on_surface" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/popup_item_widgets"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/popup_item_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            android:contentDescription="Widgets">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_widgets"
+                android:tint="@color/icon_on_surface" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/popup_item_drag"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/popup_item_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Drag and Drop">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_move"
+                android:tint="@color/icon_on_surface" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/popup_item_customize"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/popup_item_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Customize icon and lock">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_sparkle"
+                android:tint="@color/icon_on_surface" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- PIN / REMOVE FROM HOME -->
     <LinearLayout
-        android:id="@+id/popup_item_info"
+        android:id="@+id/popup_item_pin"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="14dp"
@@ -43,20 +116,95 @@
         android:focusable="true">
 
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:src="@drawable/ic_info"
+            android:id="@+id/popup_iv_pin_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_remove"
             android:tint="@color/icon_on_surface" />
 
         <TextView
+            android:id="@+id/popup_tv_pin_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
-            android:text="App Info"
+            android:text="Remove from Home"
             android:textColor="@color/text_on_surface"
-            android:textSize="15sp"
+            android:textSize="14.5sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
+
+    <!-- HIDE / UNHIDE IN PRIVATE SPACE -->
+    <LinearLayout
+        android:id="@+id/popup_item_hide_vault"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/popup_item_bg"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_lock"
+            android:tint="@color/icon_on_surface" />
+
+        <TextView
+            android:id="@+id/popup_tv_hide_vault_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="Install in Private"
+            android:textColor="@color/text_on_surface"
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- APP LOCK TOGGLE -->
+    <LinearLayout
+        android:id="@+id/popup_item_app_lock"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/popup_item_bg"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:id="@+id/popup_iv_app_lock_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:src="@drawable/ic_lock"
+            android:tint="@color/icon_on_surface" />
+
+        <TextView
+            android:id="@+id/popup_tv_app_lock_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="Lock app"
+            android:textColor="@color/text_on_surface"
+            android:textSize="14.5sp"
+            android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+
+    <!-- DYNAMIC APP SHORTCUTS -->
+    <LinearLayout
+        android:id="@+id/ll_popup_shortcuts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone" />
 
     <!-- DYNAMIC MOVE TO PAGE -->
     <LinearLayout
@@ -66,7 +214,7 @@
         android:orientation="vertical"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
-        android:paddingTop="6dp"
+        android:paddingTop="4dp"
         android:paddingBottom="6dp"
         android:layout_marginBottom="2dp">
 
@@ -93,165 +241,11 @@
         </HorizontalScrollView>
     </LinearLayout>
 
-    <!-- DRAG & DROP -->
-    <LinearLayout
-        android:id="@+id/popup_item_drag"
-        android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/popup_item_bg"
-        android:clickable="true"
-        android:focusable="true">
-
-        <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:src="@drawable/ic_move"
-            android:tint="@color/icon_on_surface" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:text="Drag &amp; Drop / Folder"
-            android:textColor="@color/text_on_surface"
-            android:textSize="15sp"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
-    <!-- PIN / REMOVE FROM HOME -->
-    <LinearLayout
-        android:id="@+id/popup_item_pin"
-        android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/popup_item_bg"
-        android:clickable="true"
-        android:focusable="true">
-
-        <ImageView
-            android:id="@+id/popup_iv_pin_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:src="@drawable/ic_remove"
-            android:tint="@color/icon_on_surface" />
-
-        <TextView
-            android:id="@+id/popup_tv_pin_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:text="Remove from Home"
-            android:textColor="@color/text_on_surface"
-            android:textSize="15sp"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
-    <!-- APP WIDGETS (SHOWN IF APP PROVIDES WIDGETS) -->
-    <LinearLayout
-        android:id="@+id/popup_item_widgets"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/popup_item_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone">
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:src="@drawable/ic_widgets"
-            android:tint="@color/icon_on_surface" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:text="Widgets"
-            android:textColor="@color/text_on_surface"
-            android:textSize="14.5sp"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
-    <!-- HIDE / UNHIDE IN PRIVATE VAULT -->
-    <LinearLayout
-        android:id="@+id/popup_item_hide_vault"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/popup_item_bg"
-        android:clickable="true"
-        android:focusable="true">
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:src="@drawable/ic_settings"
-            android:tint="@color/icon_on_surface" />
-
-        <TextView
-            android:id="@+id/popup_tv_hide_vault_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:text="Hide in Vault"
-            android:textColor="@color/text_on_surface"
-            android:textSize="14.5sp"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
-    <!-- CUSTOMIZE, SWIPE-UP GESTURE & BIOMETRIC LOCK -->
-    <LinearLayout
-        android:id="@+id/popup_item_customize"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:layout_marginBottom="2dp"
-        android:background="@drawable/popup_item_bg"
-        android:clickable="true"
-        android:focusable="true">
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:src="@drawable/ic_sparkle"
-            android:tint="@color/icon_on_surface" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:text="Customize, Gesture &amp; Lock"
-            android:textColor="@color/text_on_surface"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
-    </LinearLayout>
-
     <!-- UNINSTALL -->
     <LinearLayout
         android:id="@+id/popup_item_uninstall"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="14dp"
@@ -261,8 +255,8 @@
         android:focusable="true">
 
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:src="@drawable/ic_uninstall"
             android:tint="#FF5252" />
 
@@ -272,7 +266,7 @@
             android:layout_marginStart="14dp"
             android:text="Uninstall"
             android:textColor="#FF5252"
-            android:textSize="15sp"
+            android:textSize="14.5sp"
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 </LinearLayout>

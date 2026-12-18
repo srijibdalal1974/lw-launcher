@@ -35,6 +35,7 @@ public final class IconNormalizer {
     public static final int SHAPE_SQUIRCLE = 1;
     public static final int SHAPE_ROUNDED_SQUARE = 2;
     public static final int SHAPE_TEARDROP = 3;
+    public static final int SHAPE_CUSTOM = 4;
 
     public static final int THEMED_OFF = 0;
     public static final int THEMED_NATIVE_AND_AUTO = 1;
@@ -54,8 +55,16 @@ public final class IconNormalizer {
         if (context == null || raw == null) {
             return raw;
         }
+        int roundnessPct = LawnchairPrefsHelper.getIconCornerRoundnessPct(context);
+        return normalizeWithShape(context, raw, shapeMode, roundnessPct);
+    }
+
+    public static Drawable normalizeWithShape(Context context, Drawable raw, int shapeMode, int customRoundnessPct) {
+        if (context == null || raw == null) {
+            return raw;
+        }
         try {
-            Bitmap result = createNormalizedShapeBitmap(raw, shapeMode);
+            Bitmap result = createNormalizedShapeBitmap(raw, shapeMode, customRoundnessPct);
             if (result != null) {
                 return new BitmapDrawable(context.getResources(), result);
             }
@@ -65,6 +74,13 @@ public final class IconNormalizer {
     }
 
     public static Drawable createThemedDrawable(Context context, Drawable raw, int shapeMode, boolean isNight) {
+        if (context == null || raw == null) return null;
+        int customRoundnessPct = LawnchairPrefsHelper.getIconCornerRoundnessPct(context);
+        return createThemedDrawable(context, raw, shapeMode, customRoundnessPct, isNight);
+    }
+
+    public static Drawable createThemedDrawable(
+            Context context, Drawable raw, int shapeMode, int customRoundnessPct, boolean isNight) {
         if (context == null || raw == null) return null;
         try {
             final int size = THEMED_SIZE_PX;
@@ -98,7 +114,7 @@ public final class IconNormalizer {
             Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             bgPaint.setStyle(Paint.Style.FILL);
             bgPaint.setColor(bgFill);
-            Path shapePath = buildShapePath(pad, size - pad, shapeMode);
+            Path shapePath = buildShapePath(pad, size - pad, shapeMode, customRoundnessPct);
             outCanvas.drawPath(shapePath, bgPaint);
 
             Paint fgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -770,7 +786,7 @@ public final class IconNormalizer {
         }
     }
 
-    private static Bitmap createNormalizedShapeBitmap(Drawable raw, int shapeMode) {
+    private static Bitmap createNormalizedShapeBitmap(Drawable raw, int shapeMode, int customRoundnessPct) {
         final int size = OUTPUT_SIZE_PX;
         final int pad = CIRCLE_PADDING_PX;
         final int cSize = size - (2 * pad);
@@ -800,7 +816,7 @@ public final class IconNormalizer {
                     fg.draw(contentCanvas);
                     fg.setBounds(prevFg);
                 }
-                Bitmap masked = clipBitmapToShape(contentBmp, size, pad, shapeMode);
+                Bitmap masked = clipBitmapToShape(contentBmp, size, pad, shapeMode, customRoundnessPct);
                 contentBmp.recycle();
                 return masked;
             }
@@ -810,32 +826,48 @@ public final class IconNormalizer {
         drawNormalizedLegacyIcon(sample, contentCanvas, size, pad, cSize, center);
         sample.recycle();
 
-        Bitmap masked = clipBitmapToShape(contentBmp, size, pad, shapeMode);
+        Bitmap masked = clipBitmapToShape(contentBmp, size, pad, shapeMode, customRoundnessPct);
         contentBmp.recycle();
         return masked;
     }
 
     public static Bitmap clipBitmapToShape(Bitmap src, int size, int pad, int shapeMode) {
+        return clipBitmapToShape(src, size, pad, shapeMode, 100);
+    }
+
+    public static Bitmap clipBitmapToShape(Bitmap src, int size, int pad, int shapeMode, int customRoundnessPct) {
         float center = size * 0.5f;
         float radius = (size - 2 * pad) * 0.5f;
-        if (shapeMode == SHAPE_CIRCLE) {
+        if (shapeMode == SHAPE_CIRCLE || (shapeMode == SHAPE_CUSTOM && customRoundnessPct >= 99)) {
             return clipBitmapToCircle(src, size, center, radius);
         }
         Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas outCanvas = new Canvas(out);
         Paint shapePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         shapePaint.setShader(new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        Path path = buildShapePath(pad, size - pad, shapeMode);
+        Path path = buildShapePath(pad, size - pad, shapeMode, customRoundnessPct);
         outCanvas.drawPath(path, shapePaint);
         return out;
     }
 
     public static Path buildShapePath(float min, float max, int shapeMode) {
+        return buildShapePath(min, max, shapeMode, 100);
+    }
+
+    public static Path buildShapePath(float min, float max, int shapeMode, int customRoundnessPct) {
         Path p = new Path();
         float span = max - min;
         float cx = (min + max) * 0.5f;
         float cy = (min + max) * 0.5f;
-        if (shapeMode == SHAPE_ROUNDED_SQUARE) {
+        if (shapeMode == SHAPE_CUSTOM) {
+            int clampedPct = Math.max(8, Math.min(100, customRoundnessPct));
+            if (clampedPct >= 99) {
+                p.addCircle(cx, cy, span * 0.5f, Path.Direction.CW);
+            } else {
+                float r = span * (clampedPct / 100f) * 0.5f;
+                p.addRoundRect(new RectF(min, min, max, max), r, r, Path.Direction.CW);
+            }
+        } else if (shapeMode == SHAPE_ROUNDED_SQUARE) {
             float r = span * 0.24f;
             p.addRoundRect(new RectF(min, min, max, max), r, r, Path.Direction.CW);
         } else if (shapeMode == SHAPE_TEARDROP) {

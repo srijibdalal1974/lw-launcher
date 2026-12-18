@@ -1,11 +1,14 @@
 package com.custom.pixellauncher;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherApps;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
@@ -13,12 +16,23 @@ import android.os.CancellationSignal;
 import android.os.Process;
 import android.os.UserHandle;
 import android.os.UserManager;
+import android.provider.Settings;
+import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -42,28 +56,41 @@ public final class ProfileHelper {
 
     private static final String PREFS_NAME = "PixelLauncherPrefs";
     private static final String KEY_VAULT_HIDDEN_JSON = "pref_private_vault_pkgs_json";
+    private static final String KEY_SECURITY_PIN_HASH = "pref_security_pin_hash";
+    private static final String KEY_SECURITY_PIN_SALT = "pref_security_pin_salt";
 
     private ProfileHelper() {}
 
     public static List<UserHandle> getAllProfiles(Context context) {
-        List<UserHandle> out = new ArrayList<>();
+        LinkedHashSet<UserHandle> unique = new LinkedHashSet<>();
         UserHandle primary = Process.myUserHandle();
-        out.add(primary);
-        if (context == null) return out;
+        unique.add(primary);
+        if (context == null) return new ArrayList<>(unique);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                LauncherApps la = (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                if (la != null) {
+                    List<UserHandle> laProfiles = la.getProfiles();
+                    if (laProfiles != null) {
+                        for (UserHandle uh : laProfiles) {
+                            if (uh != null) unique.add(uh);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
         try {
             UserManager um = (UserManager) context.getSystemService(Context.USER_SERVICE);
             if (um != null) {
                 List<UserHandle> profiles = um.getUserProfiles();
                 if (profiles != null) {
                     for (UserHandle uh : profiles) {
-                        if (uh != null && !uh.equals(primary)) {
-                            out.add(uh);
-                        }
+                        if (uh != null) unique.add(uh);
                     }
                 }
             }
         } catch (Throwable ignored) {}
-        return out;
+        return new ArrayList<>(unique);
     }
 
     public static long getUserSerial(Context context, UserHandle user) {
@@ -96,12 +123,32 @@ public final class ProfileHelper {
         if (context == null || user == null || isPrimaryProfile(user)) return false;
         if (Build.VERSION.SDK_INT >= 35) {
             try {
+                LauncherApps la = (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                if (la != null) {
+                    Method getInfo = la.getClass().getMethod("getLauncherUserInfo", UserHandle.class);
+                    Object info = getInfo.invoke(la, user);
+                    if (info != null) {
+                        Method getType = info.getClass().getMethod("getUserType");
+                        Object typeObj = getType.invoke(info);
+                        if (typeObj instanceof String && ((String) typeObj).contains("PRIVATE")) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+            try {
                 UserManager um = (UserManager) context.getSystemService(Context.USER_SERVICE);
                 if (um != null) {
                     Method getProps = um.getClass().getMethod("getUserProperties", UserHandle.class);
                     Object props = getProps.invoke(um, user);
                     if (props != null) {
-                        // Private profile on Android 15 hides badge/always-quiet or has getShowInLauncher/Sharing
+                        try {
+                            Method mLauncher = props.getClass().getMethod("getShowInLauncher");
+                            Object lv = mLauncher.invoke(props);
+                            if (lv instanceof Integer && ((Integer) lv) == 1 /* SHOW_IN_LAUNCHER_SEPARATE */) {
+                                return true;
+                            }
+                        } catch (Throwable ignored) {}
                         try {
                             Method mHidden = props.getClass().getMethod("getShowInQuietMode");
                             Object v = mHidden.invoke(props);
@@ -114,6 +161,15 @@ public final class ProfileHelper {
             } catch (Throwable ignored) {}
         }
         return false;
+    }
+
+    public static UserHandle findPrivateProfile(Context context) {
+        for (UserHandle uh : getAllProfiles(context)) {
+            if (isPrivateProfile(context, uh)) {
+                return uh;
+            }
+        }
+        return null;
     }
 
     public static boolean isWorkProfile(Context context, UserHandle user) {
@@ -197,6 +253,84 @@ public final class ProfileHelper {
                 .edit().putString(KEY_VAULT_HIDDEN_JSON, arr.toString()).apply();
     }
 
+    public static boolean hasCustomPin(Context context) {
+        if (context == null) return false;
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return !sp.getString(KEY_SECURITY_PIN_HASH, "").isEmpty();
+    }
+
+    public static void clearCustomPin(Context context) {
+        if (context == null) return;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_SECURITY_PIN_HASH)
+                .remove(KEY_SECURITY_PIN_SALT)
+                .apply();
+    }
+
+    public static boolean setCustomPin(Context context, String rawPin) {
+        if (context == null || rawPin == null || rawPin.trim().length() < 4) return false;
+        String pin = rawPin.trim();
+        byte[] saltBytes = new byte[12];
+        new SecureRandom().nextBytes(saltBytes);
+        String saltHex = toHex(saltBytes);
+        String digest = sha256Hex(saltHex + ":" + pin);
+        if (digest.isEmpty()) return false;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_SECURITY_PIN_SALT, saltHex)
+                .putString(KEY_SECURITY_PIN_HASH, digest)
+                .apply();
+        return true;
+    }
+
+    public static boolean verifyCustomPin(Context context, String candidate) {
+        if (context == null || candidate == null) return false;
+        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String savedHash = sp.getString(KEY_SECURITY_PIN_HASH, "");
+        String saltHex = sp.getString(KEY_SECURITY_PIN_SALT, "");
+        if (savedHash.isEmpty() || saltHex.isEmpty()) return false;
+        String attemptHash = sha256Hex(saltHex + ":" + candidate.trim());
+        return savedHash.equals(attemptHash);
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return toHex(md.digest(input.getBytes(StandardCharsets.UTF_8)));
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            int v = b & 0xFF;
+            if (v < 16) sb.append('0');
+            sb.append(Integer.toHexString(v));
+        }
+        return sb.toString();
+    }
+
+    public static boolean launchSystemPrivateSpaceSetup(Activity activity) {
+        if (activity == null) return false;
+        String[] actions = new String[]{
+                "android.settings.PRIVATE_SPACE_SETTINGS",
+                "android.settings.action.PRIVATE_SPACE_SETTINGS",
+                Settings.ACTION_PRIVACY_SETTINGS,
+                Settings.ACTION_SECURITY_SETTINGS
+        };
+        for (String act : actions) {
+            try {
+                Intent i = new Intent(act);
+                if (i.resolveActivity(activity.getPackageManager()) != null) {
+                    activity.startActivity(i);
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
     public static boolean isDeviceSecure(Context context) {
         if (context == null) return false;
         try {
@@ -205,6 +339,10 @@ public final class ProfileHelper {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    public static boolean hasAnySecurityConfigured(Context context) {
+        return isDeviceSecure(context) || hasCustomPin(context);
     }
 
     public static boolean launchDeviceCredentialAuth(Activity activity, int requestCode,
@@ -225,42 +363,245 @@ public final class ProfileHelper {
 
     public static void authenticateBiometricOrCredential(
             final Activity activity,
-            String title,
-            String subtitle,
+            final String title,
+            final String subtitle,
             final Runnable onSuccess,
             final Runnable onCancel) {
-        if (activity == null) return;
+        authenticateBiometricOrCredential(activity, title, subtitle, -1, onSuccess, onCancel);
+    }
+
+    public static void authenticateBiometricOrCredential(
+            final Activity activity,
+            final String title,
+            final String subtitle,
+            final int credentialFallbackRequestCode,
+            final Runnable onSuccess,
+            final Runnable onCancel) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        final String resolvedTitle = (title != null && !title.isEmpty()) ? title : "Unlock";
+        final String resolvedSub = (subtitle != null && !subtitle.isEmpty()) ? subtitle : "Verify identity to continue";
+
         if (!isDeviceSecure(activity)) {
-            if (onSuccess != null) onSuccess.run();
+            if (hasCustomPin(activity)) {
+                showEnterCustomPinDialog(activity, resolvedTitle, onSuccess, onCancel);
+            } else {
+                showCreateCustomPinDialog(activity, resolvedTitle, "Create a 4–8 digit Launcher PIN to protect Private space & locked apps.", onSuccess, onCancel);
+            }
             return;
         }
+
+        boolean canUseBiometricPrompt = true;
         try {
-            BiometricPrompt.Builder b = new BiometricPrompt.Builder(activity)
-                    .setTitle(title != null && !title.isEmpty() ? title : "Unlock App")
-                    .setSubtitle(subtitle != null && !subtitle.isEmpty() ? subtitle : "Verify identity to open");
-            if (Build.VERSION.SDK_INT >= 30) {
-                b.setAllowedAuthenticators(
+            BiometricManager bm = activity.getSystemService(BiometricManager.class);
+            if (bm != null && Build.VERSION.SDK_INT >= 30) {
+                int status = bm.canAuthenticate(
                         BiometricManager.Authenticators.BIOMETRIC_WEAK
                                 | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-            } else {
-                b.setDeviceCredentialAllowed(true);
+                if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+                    canUseBiometricPrompt = false;
+                }
             }
-            BiometricPrompt prompt = b.build();
-            prompt.authenticate(new CancellationSignal(), activity.getMainExecutor(),
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override
-                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            if (onSuccess != null) activity.runOnUiThread(onSuccess);
-                        }
+        } catch (Throwable ignored) {}
 
-                        @Override
-                        public void onAuthenticationError(int errorCode, CharSequence errString) {
-                            if (onCancel != null) activity.runOnUiThread(onCancel);
-                        }
-                    });
-        } catch (Throwable t) {
-            if (onSuccess != null) onSuccess.run();
+        if (canUseBiometricPrompt) {
+            try {
+                BiometricPrompt.Builder b = new BiometricPrompt.Builder(activity)
+                        .setTitle(resolvedTitle)
+                        .setSubtitle(resolvedSub);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    b.setConfirmationRequired(true);
+                }
+                if (Build.VERSION.SDK_INT >= 30) {
+                    b.setAllowedAuthenticators(
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK
+                                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                } else {
+                    @SuppressWarnings("deprecation")
+                    BiometricPrompt.Builder compat = b.setDeviceCredentialAllowed(true);
+                    b = compat;
+                }
+                BiometricPrompt prompt = b.build();
+                prompt.authenticate(new CancellationSignal(), activity.getMainExecutor(),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                                if (onSuccess != null) activity.runOnUiThread(onSuccess);
+                            }
+
+                            @Override
+                            public void onAuthenticationError(final int errorCode, CharSequence errString) {
+                                activity.runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        // Hardware/enrollment errors fall back to Keyguard or custom PIN; explicit user cancel stays locked.
+                                        if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
+                                                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT
+                                                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
+                                                || errorCode == 14 /* ERROR_NO_DEVICE_CREDENTIAL */
+                                                || errorCode == 15 /* ERROR_SECURITY_UPDATE_REQUIRED */) {
+                                            handleBiometricUnavailableFallback(activity, resolvedTitle, resolvedSub, credentialFallbackRequestCode, onSuccess, onCancel);
+                                        } else {
+                                            if (onCancel != null) onCancel.run();
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                return;
+            } catch (Throwable ignored) {}
         }
+
+        handleBiometricUnavailableFallback(activity, resolvedTitle, resolvedSub, credentialFallbackRequestCode, onSuccess, onCancel);
+    }
+
+    private static void handleBiometricUnavailableFallback(
+            Activity activity,
+            String title,
+            String subtitle,
+            int credentialFallbackRequestCode,
+            Runnable onSuccess,
+            Runnable onCancel) {
+        if (hasCustomPin(activity)) {
+            showEnterCustomPinDialog(activity, title, onSuccess, onCancel);
+            return;
+        }
+        if (credentialFallbackRequestCode > 0
+                && launchDeviceCredentialAuth(activity, credentialFallbackRequestCode, title, subtitle)) {
+            return;
+        }
+        showCreateCustomPinDialog(activity, title,
+                "System biometric prompt unavailable here. Set a Launcher PIN to continue safely.",
+                onSuccess, onCancel);
+    }
+
+    public static void showEnterCustomPinDialog(
+            final Activity activity,
+            String title,
+            final Runnable onSuccess,
+            final Runnable onCancel) {
+        if (activity == null || activity.isFinishing()) return;
+        float d = activity.getResources().getDisplayMetrics().density;
+        LinearLayout wrap = new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(Math.round(22 * d), Math.round(12 * d), Math.round(22 * d), Math.round(4 * d));
+
+        final EditText etPin = new EditText(activity);
+        etPin.setHint("Enter Launcher PIN");
+        etPin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        etPin.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        etPin.setSingleLine(true);
+        wrap.addView(etPin);
+
+        final boolean[] resolved = {false};
+        AlertDialog dlg = new AlertDialog.Builder(activity)
+                .setTitle(title != null ? title : "Enter PIN")
+                .setView(wrap)
+                .setPositiveButton("Unlock", null)
+                .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        resolved[0] = true;
+                        if (onCancel != null) onCancel.run();
+                    }
+                })
+                .create();
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                if (!resolved[0] && onCancel != null) onCancel.run();
+            }
+        });
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                String entered = etPin.getText() != null ? etPin.getText().toString() : "";
+                if (verifyCustomPin(activity, entered)) {
+                    resolved[0] = true;
+                    dlg.dismiss();
+                    if (onSuccess != null) onSuccess.run();
+                } else {
+                    etPin.setError("Incorrect PIN");
+                    etPin.setText("");
+                }
+            }
+        });
+    }
+
+    public static void showCreateCustomPinDialog(
+            final Activity activity,
+            String title,
+            String message,
+            final Runnable onPinSavedSuccess,
+            final Runnable onCancel) {
+        if (activity == null || activity.isFinishing()) return;
+        float d = activity.getResources().getDisplayMetrics().density;
+        LinearLayout wrap = new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(Math.round(22 * d), Math.round(10 * d), Math.round(22 * d), Math.round(4 * d));
+
+        if (message != null && !message.isEmpty()) {
+            TextView tv = new TextView(activity);
+            tv.setText(message);
+            tv.setPadding(0, 0, 0, Math.round(10 * d));
+            wrap.addView(tv);
+        }
+
+        final EditText etPin1 = new EditText(activity);
+        etPin1.setHint("New PIN (4–8 digits)");
+        etPin1.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        etPin1.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        etPin1.setSingleLine(true);
+        wrap.addView(etPin1);
+
+        final EditText etPin2 = new EditText(activity);
+        etPin2.setHint("Confirm PIN");
+        etPin2.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        etPin2.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        etPin2.setSingleLine(true);
+        wrap.addView(etPin2);
+
+        final boolean[] resolved = {false};
+        AlertDialog dlg = new AlertDialog.Builder(activity)
+                .setTitle(title != null ? title : "Set Launcher PIN")
+                .setView(wrap)
+                .setPositiveButton("Save PIN", null)
+                .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        resolved[0] = true;
+                        if (onCancel != null) onCancel.run();
+                    }
+                })
+                .create();
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                if (!resolved[0] && onCancel != null) onCancel.run();
+            }
+        });
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new android.view.View.OnClickListener() {
+            @Override
+            public void onClick(android.view.View v) {
+                String p1 = etPin1.getText() != null ? etPin1.getText().toString().trim() : "";
+                String p2 = etPin2.getText() != null ? etPin2.getText().toString().trim() : "";
+                if (p1.length() < 4 || p1.length() > 8) {
+                    etPin1.setError("Enter 4–8 digits");
+                    return;
+                }
+                if (!p1.equals(p2)) {
+                    etPin2.setError("PINs do not match");
+                    return;
+                }
+                if (setCustomPin(activity, p1)) {
+                    resolved[0] = true;
+                    dlg.dismiss();
+                    Toast.makeText(activity, "Launcher PIN saved", Toast.LENGTH_SHORT).show();
+                    if (onPinSavedSuccess != null) onPinSavedSuccess.run();
+                }
+            }
+        });
     }
 
     public static String getCategoryLabel(int cat) {

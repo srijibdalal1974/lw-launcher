@@ -82,6 +82,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.Filter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -292,18 +293,22 @@ public class MainActivity extends Activity {
 
     private View rootLayout;
     private View homeScreen;
-    private LinearLayout appDrawer;
+    private View drawerBackdropScrim;
+    private FrameLayout appDrawer;
+    private LinearLayout drawerSearchOverlayHeader;
     private View drawerDragHandle;
     private View drawerSearchBar;
     private FrameLayout drawerGoogleWidgetContainer;
     private AppWidgetHostView drawerSearchWidgetHostView;
     private ImageView ivDrawerSearchIcon;
     private ImageView btnCloseDrawer;
-    private GridView gvApps;
+    private ListView lvApps;
+    private DrawerListAdapter drawerListAdapter;
     private DrawerFastScrollbarView drawerScrollbar;
     private EditText etDrawerSearch;
     private TextView tvDate;
     private boolean isDrawerVisiblyOpenForBars = false;
+    private int currentStatusBarTopPx = 0;
 
     private SmoothHomePager hsvHomePages;
     private LinearLayout llHomePages;
@@ -339,6 +344,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_BACKUP_EXPORT = 1108;
     private static final int REQUEST_BACKUP_IMPORT = 1109;
     private static final int REQUEST_FEED_GOOGLE_SIGNIN = 1110;
+    private static final int REQUEST_HOME_SETTINGS = 1111;
+    private static final int REQUEST_APP_LOCK_AUTH = 1112;
 
     // v5 Prototype Preferences
     private static final String PREF_KEY_NOTIF_DOTS = "pref_notif_dots_enabled";
@@ -380,17 +387,36 @@ public class MainActivity extends Activity {
     private PixelFeedController pixelFeedController;
     private FrameLayout pixelFeedOverlay;
     private boolean isDiscoverFeedOpen = false;
-    private ValueAnimator discoverFeedAnimator;
+    private UiMotion.SpringHandle discoverFeedSpring;
+    private float lastDiscoverDragPx = -1f;
     private boolean isDiscoverVisiblyOpenForBars = false;
     private LinearLayout llDrawerProfileTabs;
     private TextView btnTabPersonal;
     private TextView btnTabWork;
-    private TextView btnTabPrivate;
     private LinearLayout llWorkProfileBanner;
     private TextView tvWorkProfileStatus;
     private TextView btnToggleWorkPause;
     private int activeDrawerTab = ProfileHelper.TAB_PERSONAL;
     private boolean isPrivateVaultUnlocked = false;
+    private View vDrawerPredictionsDivider;
+    private FrameLayout drawerPrivateFooterRoot;
+    private LinearLayout drawerPrivateCard;
+    private FrameLayout btnPrivateAdd;
+    private FrameLayout btnPrivateSettings;
+    private LinearLayout btnPrivateToggle;
+    private ImageView ivPrivateLockIcon;
+    private TextView tvPrivateToggleLabel;
+    private View vPrivateDivider;
+    private LinearLayout llPrivateAppsBody;
+    private android.animation.ValueAnimator privateCardAnimator;
+    private Runnable privateUnlockPollRunnable;
+    private Runnable pendingAppLockSuccessCallback;
+    private final Set<String> sessionUnlockedAppPackages = new HashSet<>();
+    private View.OnLayoutChangeListener privateExpandScrollListener;
+    private BroadcastReceiver screenOffLockReceiver;
+    private boolean isScreenOffLockRegistered = false;
+    private BroadcastReceiver profileStateReceiver;
+    private boolean isProfileStateReceiverRegistered = false;
     private HorizontalScrollView hsvDrawerCategories;
     private LinearLayout llDrawerCategories;
     private HorizontalScrollView hsvDrawerFolders;
@@ -445,6 +471,11 @@ public class MainActivity extends Activity {
     private String lastDrawerSearchQuery = "";
     private final List<String> lastDrawerSuggestions = new ArrayList<>();
     private ValueAnimator drawerSearchMarginAnimator;
+    private UiMotion.ScrollCondenseController drawerSearchCondenseController;
+    private LiquidGlassEngine.LiveRegionBackdrop drawerSearchLiveBackdrop;
+    private int lastDrawerScrollFirstPos = 0;
+    private int lastDrawerScrollTopPx = 0;
+    private int lastDrawerScrollDyAccum = 0;
     private static final String PREF_KEY_APP_LAUNCH_HISTORY = "pref_app_launch_history";
     private static final String PREF_GOOGLE_WIDGET_ID = "google_search_widget_id";
     private static final String PREF_DRAWER_GOOGLE_WIDGET_ID = "drawer_google_search_widget_id";
@@ -523,7 +554,7 @@ public class MainActivity extends Activity {
     private float lastDrawerOpenFraction = 0f;
     private boolean isEdgeExclusionSuspendedForDrawer = false;
     private boolean pendingDrawerCollapseOnStop = false;
-    private PopupWindow pendingFolderLaunchPopup = null;
+    private FloatingGlassPopup pendingFolderLaunchPopup = null;
     private LaunchTransitionView launchTransitionView;
     private static final long WARM_LAUNCH_WINDOW_MS = 30L * 60L * 1000L;
     private final Map<String, Long> recentlyLaunchedPackages = new HashMap<>();
@@ -541,7 +572,7 @@ public class MainActivity extends Activity {
     private boolean isDragActive = false;
     private boolean dragMoved = false;
     private boolean dragStartedFromDrawer = false;
-    private PopupWindow pendingFolderDragPopup = null;
+    private FloatingGlassPopup pendingFolderDragPopup = null;
     private View pendingFolderDragDialogView = null;
     private FolderInfo pendingDragFolder = null;
     private int pendingDragFolderPage = -1;
@@ -573,9 +604,10 @@ public class MainActivity extends Activity {
     // Android 17 Customization Panel & Drag Window Mode
     private FrameLayout customizationPanelOverlay;
     private LinearLayout panelCustomizationCard;
+    private FloatingGlassPopup panelCustomizationDialog = null;
     private boolean isCustomizationPanelOpeningOrShown = false;
-    private final java.util.Set<PopupWindow> activeGlassPopups =
-            Collections.newSetFromMap(new java.util.IdentityHashMap<PopupWindow, Boolean>());
+    private final java.util.Set<FloatingGlassPopup> activeGlassPopups =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<FloatingGlassPopup, Boolean>());
     private LinearLayout llWallpaperCards;
     private View cardWallpaperCurrent;
     private ImageView ivWallpaperThumbCurrent;
@@ -689,6 +721,7 @@ public class MainActivity extends Activity {
         );
 
         setContentView(R.layout.activity_launcher);
+        applyOneTimePixelParityDefaults();
         longPressTouchSlopPx = Math.max(8, ViewConfiguration.get(this).getScaledTouchSlop());
         tapMoveSlopPx = Math.max(longPressTouchSlopPx, Math.round(12f * getResources().getDisplayMetrics().density));
 
@@ -710,6 +743,7 @@ public class MainActivity extends Activity {
         });
 
         initViews();
+        LiquidGlassEngine.ensureWallpaperLoadedAsync(this);
         setupWindowInsets();
         setupDrawerController();
         setupAtAGlance();
@@ -832,8 +866,21 @@ public class MainActivity extends Activity {
     private void initViews() {
         rootLayout = findViewById(R.id.root_layout);
         homeScreen = findViewById(R.id.home_screen);
+        drawerBackdropScrim = findViewById(R.id.drawer_backdrop_scrim);
         appDrawer = findViewById(R.id.app_drawer);
+        drawerSearchOverlayHeader = findViewById(R.id.drawer_search_overlay_header);
         drawerDragHandle = findViewById(R.id.drawer_drag_handle);
+        if (drawerSearchOverlayHeader != null) {
+            drawerSearchOverlayHeader.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int l, int t, int r, int b,
+                                           int ol, int ot, int or, int ob) {
+                    if ((b - t) != (ob - ot)) {
+                        syncDrawerListInsetsForFloatingHeader();
+                    }
+                }
+            });
+        }
         drawerSearchBar = findViewById(R.id.drawer_search_bar);
         drawerGoogleWidgetContainer = findViewById(R.id.drawer_google_widget_container);
         ivDrawerSearchIcon = findViewById(R.id.iv_drawer_search_icon);
@@ -844,21 +891,37 @@ public class MainActivity extends Activity {
         btnDrawerMic = findViewById(R.id.btn_drawer_mic);
         btnDrawerLens = findViewById(R.id.btn_drawer_lens);
         btnCloseDrawer = findViewById(R.id.btn_close_drawer);
-        gvApps = findViewById(R.id.gv_apps);
-        llDrawerHeaderOverlay = findViewById(R.id.ll_drawer_header_overlay);
-        tvDrawerPredictionsHeader = findViewById(R.id.tv_drawer_predictions_header);
-        llDrawerProfileTabs = findViewById(R.id.ll_drawer_profile_tabs);
-        btnTabPersonal = findViewById(R.id.btn_tab_personal);
-        btnTabWork = findViewById(R.id.btn_tab_work);
-        btnTabPrivate = findViewById(R.id.btn_tab_private);
-        llWorkProfileBanner = findViewById(R.id.ll_work_profile_banner);
-        tvWorkProfileStatus = findViewById(R.id.tv_work_profile_status);
-        btnToggleWorkPause = findViewById(R.id.btn_toggle_work_pause);
-        hsvDrawerCategories = findViewById(R.id.hsv_drawer_categories);
-        llDrawerCategories = findViewById(R.id.ll_drawer_categories);
-        hsvDrawerFolders = findViewById(R.id.hsv_drawer_folders);
-        llDrawerFolders = findViewById(R.id.ll_drawer_folders);
-        llDrawerPredictions = findViewById(R.id.ll_drawer_predictions);
+        lvApps = findViewById(R.id.lv_apps);
+        LayoutInflater drawerInflater = LayoutInflater.from(this);
+        llDrawerHeaderOverlay = (LinearLayout) drawerInflater.inflate(R.layout.drawer_header, lvApps, false);
+        lvApps.addHeaderView(llDrawerHeaderOverlay, null, false);
+        drawerPrivateFooterRoot = (FrameLayout) drawerInflater.inflate(R.layout.drawer_private_footer, lvApps, false);
+        lvApps.addFooterView(drawerPrivateFooterRoot, null, false);
+
+        tvDrawerPredictionsHeader = llDrawerHeaderOverlay.findViewById(R.id.tv_drawer_predictions_header);
+        llDrawerProfileTabs = llDrawerHeaderOverlay.findViewById(R.id.ll_drawer_profile_tabs);
+        btnTabPersonal = llDrawerHeaderOverlay.findViewById(R.id.btn_tab_personal);
+        btnTabWork = llDrawerHeaderOverlay.findViewById(R.id.btn_tab_work);
+        llWorkProfileBanner = llDrawerHeaderOverlay.findViewById(R.id.ll_work_profile_banner);
+        tvWorkProfileStatus = llDrawerHeaderOverlay.findViewById(R.id.tv_work_profile_status);
+        btnToggleWorkPause = llDrawerHeaderOverlay.findViewById(R.id.btn_toggle_work_pause);
+        hsvDrawerCategories = llDrawerHeaderOverlay.findViewById(R.id.hsv_drawer_categories);
+        llDrawerCategories = llDrawerHeaderOverlay.findViewById(R.id.ll_drawer_categories);
+        hsvDrawerFolders = llDrawerHeaderOverlay.findViewById(R.id.hsv_drawer_folders);
+        llDrawerFolders = llDrawerHeaderOverlay.findViewById(R.id.ll_drawer_folders);
+        llDrawerPredictions = llDrawerHeaderOverlay.findViewById(R.id.ll_drawer_predictions);
+        vDrawerPredictionsDivider = llDrawerHeaderOverlay.findViewById(R.id.v_drawer_predictions_divider);
+        tvDrawerAllAppsHeader = llDrawerHeaderOverlay.findViewById(R.id.tv_drawer_all_apps_header);
+
+        drawerPrivateCard = drawerPrivateFooterRoot.findViewById(R.id.drawer_private_card);
+        btnPrivateAdd = drawerPrivateFooterRoot.findViewById(R.id.btn_private_add);
+        btnPrivateSettings = drawerPrivateFooterRoot.findViewById(R.id.btn_private_settings);
+        btnPrivateToggle = drawerPrivateFooterRoot.findViewById(R.id.btn_private_toggle);
+        ivPrivateLockIcon = drawerPrivateFooterRoot.findViewById(R.id.iv_private_lock_icon);
+        tvPrivateToggleLabel = drawerPrivateFooterRoot.findViewById(R.id.tv_private_toggle_label);
+        vPrivateDivider = drawerPrivateFooterRoot.findViewById(R.id.v_private_divider);
+        llPrivateAppsBody = drawerPrivateFooterRoot.findViewById(R.id.ll_private_apps_body);
+        setupPrivateSpaceFooterUi();
 
         workspaceScaleDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private boolean triggered = false;
@@ -885,26 +948,9 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
-        tvDrawerAllAppsHeader = findViewById(R.id.tv_drawer_all_apps_header);
         drawerScrollbar = findViewById(R.id.drawer_scrollbar);
         etDrawerSearch = findViewById(R.id.et_drawer_search);
         tvDate = findViewById(R.id.tv_date);
-
-        if (llDrawerHeaderOverlay != null) {
-            drawerHeaderHeightPx = Math.round(180f * getResources().getDisplayMetrics().density);
-            llDrawerHeaderOverlay.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-                @Override
-                public void onLayoutChange(View v, int left, int top, int right, int bottom,
-                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                    int h = bottom - top;
-                    if (h > 0 && h != drawerHeaderHeightPx && v.getVisibility() == View.VISIBLE) {
-                        drawerHeaderHeightPx = h;
-                        updateDrawerGridPadding();
-                        syncDrawerHeaderScroll();
-                    }
-                }
-            });
-        }
         applyRefreshAdaptedScrollPhysics();
         applyDrawerLayoutOrder();
         if (Build.VERSION.SDK_INT < 31) {
@@ -1036,17 +1082,21 @@ public class MainActivity extends Activity {
                     } catch (Throwable ignored) {}
                 }
 
-                if (statusBarTop > 0 && homeScreen != null) {
-                    float d = getResources().getDisplayMetrics().density;
-                    int safeTop = Math.max(statusBarTop, Math.round(40f * d));
-                    if (homeScreen.getPaddingTop() != safeTop) {
-                        homeScreen.setPadding(
-                                homeScreen.getPaddingLeft(),
-                                safeTop,
-                                homeScreen.getPaddingRight(),
-                                homeScreen.getPaddingBottom()
-                        );
+                if (statusBarTop > 0) {
+                    currentStatusBarTopPx = statusBarTop;
+                    if (homeScreen != null) {
+                        float d = getResources().getDisplayMetrics().density;
+                        int safeTop = Math.max(statusBarTop, Math.round(40f * d));
+                        if (homeScreen.getPaddingTop() != safeTop) {
+                            homeScreen.setPadding(
+                                    homeScreen.getPaddingLeft(),
+                                    safeTop,
+                                    homeScreen.getPaddingRight(),
+                                    homeScreen.getPaddingBottom()
+                            );
+                        }
                     }
+                    applyDrawerLayoutOrder();
                 }
 
                 if (gestureEdgePx > 0) {
@@ -1081,7 +1131,7 @@ public class MainActivity extends Activity {
         boolean drawerOpen = isEdgeExclusionSuspendedForDrawer
                 || isDrawerVisiblyOpenForBars
                 || (appDrawer != null && appDrawer.getVisibility() == View.VISIBLE && lastDrawerOpenFraction > 0.02f);
-        boolean panelOpen = (customizationPanelOverlay != null && customizationPanelOverlay.getVisibility() == View.VISIBLE);
+        boolean panelOpen = isCustomizationPanelShown();
 
         if (drawerOpen || panelOpen) {
             rootLayout.setSystemGestureExclusionRects(Collections.<Rect>emptyList());
@@ -1117,8 +1167,8 @@ public class MainActivity extends Activity {
     }
 
     private void applyRefreshAdaptedScrollPhysics() {
-        if (gvApps != null) {
-            gvApps.setFriction(DisplayRefreshHelper.getAdaptedScrollFriction());
+        if (lvApps != null) {
+            lvApps.setFriction(DisplayRefreshHelper.getAdaptedScrollFriction());
         }
     }
 
@@ -1132,45 +1182,11 @@ public class MainActivity extends Activity {
     }
 
     private void measureAndUpdateDrawerHeaderHeight() {
-        if (llDrawerHeaderOverlay == null || gvApps == null) return;
-        boolean hasQuery = (etDrawerSearch != null && etDrawerSearch.length() > 0);
-        if (hasQuery || !hasDrawerHeaderContent()) {
-            updateDrawerGridPadding();
-            syncDrawerHeaderScroll();
-            return;
-        }
-        int width = gvApps.getWidth();
-        if (width <= 0) width = getScreenWidth();
-        if (width > 0) {
-            llDrawerHeaderOverlay.measure(
-                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            );
-            int measuredH = llDrawerHeaderOverlay.getMeasuredHeight();
-            if (measuredH > 0) {
-                drawerHeaderHeightPx = measuredH;
-            }
-        }
         updateDrawerGridPadding();
-        syncDrawerHeaderScroll();
     }
 
     private void updateDrawerGridPadding() {
-        if (gvApps == null) return;
-        float rawDensity = getResources().getDisplayMetrics().density;
-        int safeBottom = Math.max(0, currentNavBarHeight);
-        boolean showHeader = (etDrawerSearch == null || etDrawerSearch.length() == 0)
-                && hasDrawerHeaderContent();
-        int headerPad = drawerHeaderHeightPx > 0 ? drawerHeaderHeightPx : Math.round(180f * rawDensity);
-        int topPad = showHeader ? headerPad : Math.round(6f * rawDensity);
-        int leftPad = Math.round(12f * rawDensity);
-        int rightPad = Math.round(16f * rawDensity);
-        int botPad = safeBottom + Math.round(28f * rawDensity);
-        if (gvApps.getPaddingTop() != topPad || gvApps.getPaddingBottom() != botPad
-                || gvApps.getPaddingLeft() != leftPad || gvApps.getPaddingRight() != rightPad) {
-            gvApps.setPadding(leftPad, topPad, rightPad, botPad);
-            gvApps.setClipToPadding(false);
-        }
+        syncDrawerListInsetsForFloatingHeader();
     }
 
     private void applyNavBarInsets(int navBarHeight) {
@@ -1374,13 +1390,14 @@ public class MainActivity extends Activity {
                                     showFolderPopup(view, item.folderInfo, pageIdx, position);
                                 }
                             } else if (item.type == LauncherItem.TYPE_SHORTCUT) {
-                                UserHandle shUser = ProfileHelper.resolveUserBySerial(MainActivity.this, item.shortcutUserSerial);
-                                View iconView = view != null ? view.findViewById(R.id.iv_app_icon) : null;
-                                if (!AppShortcutHelper.launchShortcut(MainActivity.this, item.shortcutPackage, item.shortcutId, shUser, iconView != null ? iconView : view)) {
-                                    Toast.makeText(MainActivity.this, "Shortcut unavailable", Toast.LENGTH_SHORT).show();
-                                } else if (item.shortcutPackage != null && !item.shortcutPackage.isEmpty()) {
-                                    recordAppLaunchForPredictions(item.shortcutPackage);
-                                }
+                                final UserHandle shUser = ProfileHelper.resolveUserBySerial(MainActivity.this, item.shortcutUserSerial);
+                                final View iconView = view != null ? view.findViewById(R.id.iv_app_icon) : null;
+                                launchShortcutGuarded(
+                                        item.shortcutPackage,
+                                        item.shortcutId,
+                                        shUser,
+                                        iconView != null ? iconView : view,
+                                        "Shortcut unavailable");
                             } else if (item.appInfo != null) {
                                 View iconView = view != null ? view.findViewById(R.id.iv_app_icon) : null;
                                 launchApp(item.appInfo, iconView != null ? iconView : view);
@@ -1523,11 +1540,13 @@ public class MainActivity extends Activity {
             if (totalPages <= 1) {
                 wm.setWallpaperOffsetSteps(0.5f, 1.0f);
                 wm.setWallpaperOffsets(rootLayout.getWindowToken(), 0.5f, 0.5f);
+                LiquidGlassEngine.setHomeMotionState(0.5f, true, lastDrawerOpenFraction, 0f);
             } else {
                 float step = 1.0f / (totalPages - 1);
                 float offset = Math.max(0f, Math.min(1f, pageProgress / (totalPages - 1)));
                 wm.setWallpaperOffsetSteps(step, 1.0f);
                 wm.setWallpaperOffsets(rootLayout.getWindowToken(), offset, 0.5f);
+                LiquidGlassEngine.setHomeMotionState(offset, true, lastDrawerOpenFraction, (pageProgress - currentPage) * 0.45f);
             }
         } catch (Throwable ignored) {}
     }
@@ -1798,7 +1817,7 @@ public class MainActivity extends Activity {
 
     private void startDragFromFolderPopup(View view, AppInfo app, FolderInfo folder,
                                           int pageIdx, int itemIdx, int appPos,
-                                          PopupWindow popupWindow, View dialogView) {
+                                          FloatingGlassPopup popupWindow, View dialogView) {
         if (app == null || isDragActive) return;
         if (isLayoutLocked()) {
             Toast.makeText(this, "Home layout is locked", Toast.LENGTH_SHORT).show();
@@ -2320,7 +2339,7 @@ public class MainActivity extends Activity {
                             highlightDropTarget(dropTargetRemove, R.drawable.drop_target_active_remove);
                             unhighlightDropTarget(dropTargetUninstall, R.drawable.drop_target_bg);
                             clearHoverHighlight();
-                            dropTargetRemove.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            UiMotion.performThresholdHaptic(dropTargetRemove, true);
                         }
                     } else if (isOverUninstall) {
                         if (activeDropZone != DROP_ZONE_UNINSTALL) {
@@ -2328,7 +2347,7 @@ public class MainActivity extends Activity {
                             highlightDropTarget(dropTargetUninstall, R.drawable.drop_target_active_red);
                             unhighlightDropTarget(dropTargetRemove, R.drawable.drop_target_bg);
                             clearHoverHighlight();
-                            dropTargetUninstall.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            UiMotion.performThresholdHaptic(dropTargetUninstall, true);
                         }
                     } else {
                         if (activeDropZone != DROP_ZONE_NONE) {
@@ -2575,6 +2594,24 @@ public class MainActivity extends Activity {
         }
 
         hideAllGhostPreviews();
+
+        // Droplet Merge / Metaball highlight when hovering an app over the Dock
+        View dockContainer = findViewById(R.id.dock_icons);
+        if (draggedItem != null && draggedItem.type == LauncherItem.TYPE_APP
+                && LawnchairPrefsHelper.isShowDock(this)
+                && dockContainer != null
+                && isTouchInsideView(dockContainer, rawX, rawY, 8f)) {
+            if (currentHoverView != dockContainer) {
+                clearHoverHighlight();
+                currentHoverView = dockContainer;
+                dockContainer.setTag(R.id.iv_app_icon, Boolean.FALSE);
+                LiquidGlassEngine.setViewMergeTension(dockContainer, 1.0f);
+                UiMotion.animateSpringScaleTo(dockContainer, 1.035f, 340f, 0.78f);
+                UiMotion.performThresholdHaptic(dockContainer, false);
+            }
+            return;
+        }
+
         if (currentPage < 0 || currentPage >= pageGridViews.size()) return;
         GridView gv = pageGridViews.get(currentPage);
         if (gv == null) return;
@@ -2615,28 +2652,23 @@ public class MainActivity extends Activity {
                                 currentHoverView.setTag(R.id.iv_app_icon, Boolean.TRUE);
                                 float density = getResources().getDisplayMetrics().density;
                                 GradientDrawable ring = new GradientDrawable();
-                                ring.setShape(GradientDrawable.OVAL);
+                                ring.setShape(GradientDrawable.RECTANGLE);
+                                ring.setCornerRadius(32f * density);
                                 ring.setColor(0x30FFFFFF);
-                                ring.setStroke(Math.max(2, Math.round(2f * density)), 0xBBFFFFFF);
+                                ring.setStroke(Math.max(2, Math.round(2.2f * density)), 0xD8FFFFFF);
                                 currentHoverView.setBackground(ring);
-                                currentHoverView.animate()
-                                        .scaleX(1.16f).scaleY(1.16f)
-                                        .setDuration(140)
-                                        .setInterpolator(new OvershootInterpolator(1.6f))
-                                        .start();
+                                LiquidGlassEngine.setViewMergeTension(currentHoverView, 1.0f);
+                                UiMotion.animateSpringScaleTo(currentHoverView, 1.16f, 340f, 0.76f);
+                                UiMotion.performThresholdHaptic(currentHoverView, false);
                             }
                         } else if (inEdgeStrip) {
-                            // Outer edge gap or non-mergeable item (e.g. folder onto occupied spot): trigger animated move-aside
+                            // Outer edge gap or non-mergeable item: spring move-aside
                             if (targetChild != currentHoverView || Boolean.TRUE.equals(targetChild.getTag(R.id.iv_app_icon))) {
                                 clearHoverHighlight();
                                 currentHoverView = targetChild;
                                 currentHoverView.setTag(R.id.iv_app_icon, Boolean.FALSE);
                                 currentHoverView.setBackgroundResource(R.drawable.drop_target_bg);
-                                currentHoverView.animate()
-                                        .scaleX(0.95f).scaleY(0.95f)
-                                        .setDuration(110)
-                                        .setInterpolator(new DecelerateInterpolator(1.5f))
-                                        .start();
+                                UiMotion.animateSpringScaleTo(currentHoverView, 0.95f, 360f, 0.80f);
                             }
                             if ((SystemClock.uptimeMillis() - lastLiveReorderTimeMs) >= REORDER_COOLDOWN_MS) {
                                 scheduleLiveReorderAt(currentPage, pos, relX);
@@ -2651,11 +2683,7 @@ public class MainActivity extends Activity {
                             currentHoverView = targetChild;
                             currentHoverView.setTag(R.id.iv_app_icon, Boolean.FALSE);
                             currentHoverView.setBackgroundResource(R.drawable.drop_target_bg);
-                            currentHoverView.animate()
-                                    .scaleX(1.05f).scaleY(1.05f)
-                                    .setDuration(130)
-                                    .setInterpolator(new DecelerateInterpolator(1.5f))
-                                    .start();
+                            UiMotion.animateSpringScaleTo(currentHoverView, 1.05f, 360f, 0.80f);
                         }
                     }
                     return;
@@ -2668,9 +2696,13 @@ public class MainActivity extends Activity {
 
     private void clearHoverHighlight() {
         if (currentHoverView != null) {
+            boolean isDockHover = (currentHoverView.getId() == R.id.dock_icons);
             currentHoverView.setTag(R.id.iv_app_icon, null);
-            currentHoverView.setBackground(null);
-            currentHoverView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
+            LiquidGlassEngine.setViewMergeTension(currentHoverView, 0f);
+            if (!isDockHover) {
+                currentHoverView.setBackground(null);
+            }
+            UiMotion.animateSpringScaleTo(currentHoverView, 1.0f, 350f, 0.78f);
             currentHoverView = null;
         }
     }
@@ -2878,17 +2910,7 @@ public class MainActivity extends Activity {
                     int pos = fVis + i;
                     LauncherItem item = adapter.getItem(pos);
                     if (pos == settledPos && item != null) {
-                        child.animate().cancel();
-                        child.setTranslationX(0f);
-                        child.setTranslationY(0f);
-                        child.setScaleX(0.74f);
-                        child.setScaleY(0.74f);
-                        child.setAlpha(0.55f);
-                        child.animate()
-                                .scaleX(1.0f).scaleY(1.0f).alpha(1.0f)
-                                .setDuration(240L)
-                                .setInterpolator(new OvershootInterpolator(1.35f))
-                                .start();
+                        UiMotion.animateSpringGridSettle(child, 0.76f, 0.55f);
                         continue;
                     }
                     if (item != null) {
@@ -2898,15 +2920,7 @@ public class MainActivity extends Activity {
                             float dx = oldCoords[0] - child.getLeft();
                             float dy = oldCoords[1] - child.getTop();
                             if (Math.abs(dx) > 1f || Math.abs(dy) > 1f) {
-                                child.animate().cancel();
-                                child.setTranslationX(dx);
-                                child.setTranslationY(dy);
-                                child.animate()
-                                        .translationX(0f)
-                                        .translationY(0f)
-                                        .setDuration(240L)
-                                        .setInterpolator(UiMotion.EMPHASIZED_DECEL)
-                                        .start();
+                                UiMotion.animateSpringTranslationToZero(child, dx, dy);
                             }
                         }
                     } else if (isDragActive && isLiveReorderActive && pageIdx == liveReorderPage && pos == liveReorderVacatedSlot) {
@@ -3096,6 +3110,9 @@ public class MainActivity extends Activity {
         if (dragSourceView != null) {
             dragSourceView.setAlpha(1.0f);
             resetIconScaleTarget(dragSourceView);
+            if (hitRemoveDrop || activeDropZone == DROP_ZONE_REMOVE) {
+                UiMotion.animateReturnOvershoot(dragSourceView);
+            }
         }
         if (dragOverlay != null) {
             dragOverlay.setVisibility(View.GONE);
@@ -3158,7 +3175,7 @@ public class MainActivity extends Activity {
         }
 
         if (pendingFolderDragPopup != null) {
-            PopupWindow popupToDismiss = pendingFolderDragPopup;
+            FloatingGlassPopup popupToDismiss = pendingFolderDragPopup;
             clearPendingFolderDragState();
             try {
                 popupToDismiss.dismiss();
@@ -3275,6 +3292,7 @@ public class MainActivity extends Activity {
         if (hitRemoveDrop) {
             restorePreReorderSnapshot(false);
             if (fromDrawer) {
+                if (dragSourceView != null) UiMotion.animateReturnOvershoot(dragSourceView);
                 Toast.makeText(this, "Cancelled", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -3729,13 +3747,13 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Moved " + app.label + " to Page " + (toPage + 1), Toast.LENGTH_SHORT).show();
     }
 
-    private void registerPopupGlassBlur(PopupWindow popupWindow) {
+    private void registerPopupGlassBlur(FloatingGlassPopup popupWindow) {
         if (popupWindow == null) return;
         activeGlassPopups.add(popupWindow);
         refreshLongPressGlassBlur();
     }
 
-    private void onPixelPopupDismissed(PopupWindow popupWindow) {
+    private void onPixelPopupDismissed(FloatingGlassPopup popupWindow) {
         if (popupWindow != null) {
             activeGlassPopups.remove(popupWindow);
         }
@@ -3750,8 +3768,6 @@ public class MainActivity extends Activity {
 
     private void refreshLongPressGlassBlur() {
         if (Build.VERSION.SDK_INT < 31) return;
-        // Keep the entire background screen sharp and untouched during popups/panel;
-        // frosted blur renders strictly inside the popup/panel card bounds via UiMotion.applyInCardFrostedGlass.
         float density = getResources().getDisplayMetrics().density;
         float drawerBlurDp = LauncherTheme.getDrawerBlurRadiusDp(this) * lastDrawerOpenFraction;
         UiMotion.setViewBlurOnlyDp(appDrawer, 0f);
@@ -3759,21 +3775,14 @@ public class MainActivity extends Activity {
         UiMotion.setWindowBackgroundBlurRadius(getWindow(), Math.round(drawerBlurDp * density));
     }
 
-    private void preparePixelPopupWindow(final PopupWindow popupWindow, float elevationPx) {
+    private void preparePixelPopupWindow(final FloatingGlassPopup popupWindow, float elevationPx) {
         if (popupWindow == null) return;
-        popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        float cornerDp = (popupWindow.getWidth() > Math.round(280 * getResources().getDisplayMetrics().density)) ? 28f : 24f;
+        popupWindow.setCornerDp(cornerDp);
         popupWindow.setElevation(elevationPx);
         popupWindow.setAnimationStyle(0);
         DisplayRefreshHelper.requestInteractiveBoost(this, true);
         registerPopupGlassBlur(popupWindow);
-        final View content = popupWindow.getContentView();
-        if (content != null && LauncherTheme.getActiveSurfaceStyle(this) == LauncherTheme.SURFACE_LIQUID_GLASS) {
-            View backdrop = (lastDrawerOpenFraction > 0.25f && appDrawer != null && appDrawer.getVisibility() == View.VISIBLE)
-                    ? appDrawer
-                    : homeScreen;
-            float cornerDp = (popupWindow.getWidth() > Math.round(280 * getResources().getDisplayMetrics().density)) ? 28f : 24f;
-            UiMotion.applyInCardFrostedGlass(content, backdrop, LauncherTheme.isNightMode(this), cornerDp);
-        }
         popupWindow.setOnDismissListener(new PopupWindow.OnDismissListener() {
             @Override
             public void onDismiss() {
@@ -3782,7 +3791,42 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void bindWorkspaceLensBackdrop(View glassCard) {
+        if (glassCard == null) return;
+        Drawable bg = glassCard.getBackground();
+        if (bg instanceof LiquidGlassEngine.OpticalGlassLensDrawable) {
+            if (((LiquidGlassEngine.OpticalGlassLensDrawable) bg).hasOverrideSnapshot()) return;
+        } else if (bg instanceof LiquidGlassEngine.PixelBlurSurfaceDrawable) {
+            if (((LiquidGlassEngine.PixelBlurSurfaceDrawable) bg).hasOverrideSnapshot()) return;
+        } else {
+            return;
+        }
+        View activeDrawer = (drawerController != null && drawerController.isVisibleOrAnimating()) ? appDrawer : null;
+        android.graphics.Bitmap snap = LiquidGlassEngine.captureWorkspaceBackdropSnapshot(this, homeScreen, activeDrawer);
+        if (snap != null) {
+            if (bg instanceof LiquidGlassEngine.OpticalGlassLensDrawable) {
+                ((LiquidGlassEngine.OpticalGlassLensDrawable) bg).setOverrideSnapshot(snap);
+            } else {
+                ((LiquidGlassEngine.PixelBlurSurfaceDrawable) bg).setOverrideSnapshot(glassCard, snap);
+            }
+        }
+    }
+
+    private void bindDrawerSearchLensBackdrop() {
+        if (drawerSearchBar == null || drawerSearchLiveBackdrop == null) return;
+        Drawable bg = drawerSearchBar.getBackground();
+        if (bg instanceof LiquidGlassEngine.OpticalGlassLensDrawable) {
+            ((LiquidGlassEngine.OpticalGlassLensDrawable) bg).setLiveRegionBackdrop(drawerSearchLiveBackdrop);
+        }
+    }
+
     private void animateAnchoredPopupIn(View popupView, View anchor, int popupX, int popupY, int popupW) {
+        animateAnchoredPopupIn(popupView, anchor, popupX, popupY, popupW, null);
+    }
+
+    private void animateAnchoredPopupIn(
+            View popupView, View anchor, int popupX, int popupY, int popupW, FloatingGlassPopup popupWindow) {
+        bindWorkspaceLensBackdrop(popupView);
         float pivotFracX = 0.5f;
         float pivotFracY = 0.88f;
         float startOffsetYDp = 10f;
@@ -3796,6 +3840,9 @@ public class MainActivity extends Activity {
             pivotFracY = opensBelow ? 0.08f : 0.92f;
             startOffsetYDp = opensBelow ? -10f : 10f;
         }
+        if (popupWindow != null && LauncherTheme.isLiquidGlassIos(this)) {
+            popupWindow.enableShrinkOnDismiss(pivotFracX, pivotFracY);
+        }
         UiMotion.animatePopIn(popupView, pivotFracX, pivotFracY, startOffsetYDp);
     }
 
@@ -3803,12 +3850,13 @@ public class MainActivity extends Activity {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_app_menu, null);
 
-        final PopupWindow popupWindow = new PopupWindow(popupView,
-                (int) (256 * getResources().getDisplayMetrics().density),
+        final FloatingGlassPopup popupWindow = new FloatingGlassPopup(this, popupView,
+                (int) (252 * getResources().getDisplayMetrics().density),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
 
         preparePixelPopupWindow(popupWindow, 24f);
         LauncherTheme.applyPopupMenuTheme(this, LauncherTheme.isNightMode(this), popupView);
+        bindWorkspaceLensBackdrop(popupView);
 
         populatePopupNotificationsAndShortcuts(
                 popupView,
@@ -3842,21 +3890,103 @@ public class MainActivity extends Activity {
         if (vVault != null && tvVault != null) {
             if (!app.isWorkProfile && !app.isPrivateProfile && !getPackageName().equals(app.packageName)) {
                 final boolean currentlyInVault = ProfileHelper.getVaultHiddenPackages(this).contains(app.packageName);
-                tvVault.setText(currentlyInVault ? "Remove from Vault" : "Hide in Private Vault");
+                tvVault.setText(currentlyInVault ? "Remove from Private" : "Install in Private");
                 vVault.setVisibility(View.VISIBLE);
                 vVault.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         popupWindow.dismiss();
-                        ProfileHelper.setPackageHiddenInVault(MainActivity.this, app.packageName, !currentlyInVault);
-                        rebuildDrawerProfilePartitions();
-                        Toast.makeText(MainActivity.this,
-                                !currentlyInVault ? "Moved " + app.label + " to Private Vault" : "Restored " + app.label + " to Personal drawer",
-                                Toast.LENGTH_SHORT).show();
+                        Runnable toggleVaultAction = new Runnable() {
+                            @Override
+                            public void run() {
+                                ProfileHelper.setPackageHiddenInVault(MainActivity.this, app.packageName, !currentlyInVault);
+                                rebuildDrawerProfilePartitions();
+                                if (!currentlyInVault && drawerController != null && !drawerController.isVisibleOrAnimating()) {
+                                    refreshPrivateSpaceCardUi(false);
+                                }
+                                Toast.makeText(MainActivity.this,
+                                        !currentlyInVault ? "Moved " + app.label + " to Private space" : "Removed " + app.label + " from Private space",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        };
+                        if (currentlyInVault) {
+                            runWithSecurityConfirmation(
+                                    "Remove " + app.label + " from Private",
+                                    "Verify identity to unhide this app",
+                                    toggleVaultAction,
+                                    null);
+                        } else if (!ProfileHelper.hasAnySecurityConfigured(MainActivity.this)) {
+                            ProfileHelper.showCreateCustomPinDialog(
+                                    MainActivity.this,
+                                    "Protect Private space",
+                                    "Set a 4–8 digit Launcher PIN before hiding " + app.label + ".",
+                                    toggleVaultAction,
+                                    null);
+                        } else {
+                            toggleVaultAction.run();
+                        }
                     }
                 });
             } else {
                 vVault.setVisibility(View.GONE);
+            }
+        }
+
+        // Quick App Lock toggle
+        View vAppLock = popupView.findViewById(R.id.popup_item_app_lock);
+        TextView tvAppLock = popupView.findViewById(R.id.popup_tv_app_lock_label);
+        ImageView ivAppLock = popupView.findViewById(R.id.popup_iv_app_lock_icon);
+        if (vAppLock != null && tvAppLock != null) {
+            if (!getPackageName().equals(app.packageName)) {
+                final boolean currentlyLocked = IconPackHelper.isAppLocked(this, app.packageName, app.activityName);
+                tvAppLock.setText(currentlyLocked ? "Unlock app" : "Lock app");
+                if (ivAppLock != null) {
+                    ivAppLock.setColorFilter(currentlyLocked
+                            ? LauncherTheme.accentPrimary(this, LauncherTheme.isNightMode(this))
+                            : LauncherTheme.textPrimary(LauncherTheme.isNightMode(this)));
+                }
+                vAppLock.setVisibility(View.VISIBLE);
+                vAppLock.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        popupWindow.dismiss();
+                        final Runnable toggleLock = new Runnable() {
+                            @Override
+                            public void run() {
+                                boolean nextLocked = !currentlyLocked;
+                                IconPackHelper.setAppLocked(MainActivity.this, app.packageName, app.activityName, nextLocked);
+                                if (!nextLocked) {
+                                    sessionUnlockedAppPackages.remove(app.packageName);
+                                }
+                                if (appAdapter != null) appAdapter.notifyDataSetChanged();
+                                refreshAllPages();
+                                renderDock();
+                                refreshPrivateSpaceCardUi(false);
+                                Toast.makeText(MainActivity.this,
+                                        nextLocked ? (app.label + " locked") : (app.label + " unlocked"),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        };
+                        if (currentlyLocked) {
+                            runWithSecurityConfirmation(
+                                    "Remove lock for " + app.label,
+                                    "Confirm biometric, screen lock, or Launcher PIN",
+                                    toggleLock,
+                                    null);
+                        } else if (!ProfileHelper.hasAnySecurityConfigured(MainActivity.this)) {
+                            ProfileHelper.showCreateCustomPinDialog(
+                                    MainActivity.this,
+                                    "Protect " + app.label,
+                                    "Create a 4–8 digit Launcher PIN to lock apps.",
+                                    toggleLock,
+                                    null);
+                        } else {
+                            toggleLock.run();
+                        }
+                    }
+                });
+            } else {
+                vAppLock.setVisibility(View.GONE);
             }
         }
 
@@ -3887,9 +4017,14 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Dynamic Page Chips
+        // Dynamic Page Chips (Home multi-page only, keep Drawer popups pure Pixel style)
+        View movePagesBlock = popupView.findViewById(R.id.popup_layout_move_pages);
         LinearLayout llChips = popupView.findViewById(R.id.popup_ll_page_chips);
         llChips.removeAllViews();
+        if (pageIndex < 0 || pages.size() <= 1) {
+            if (movePagesBlock != null) movePagesBlock.setVisibility(View.GONE);
+        } else {
+            if (movePagesBlock != null) movePagesBlock.setVisibility(View.VISIBLE);
         int density = (int) getResources().getDisplayMetrics().density;
 
         final boolean isNight = LauncherTheme.isNightMode(this);
@@ -3934,6 +4069,7 @@ public class MainActivity extends Activity {
                 }
             });
             llChips.addView(addChip);
+        }
         }
 
         // Drag & Drop / Folder mode
@@ -4007,7 +4143,8 @@ public class MainActivity extends Activity {
             anchorX = screenPos[0];
             anchorY = screenPos[1];
         }
-        int popupW = (int) (230 * density);
+        float density = getResources().getDisplayMetrics().density;
+        int popupW = (int) (252 * density);
 
         int x = Math.max(20, Math.min(anchorX, getScreenWidth() - popupW - 20));
         int y = Math.max(100, anchorY - (int) (210 * density));
@@ -4016,7 +4153,7 @@ public class MainActivity extends Activity {
         }
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
-        animateAnchoredPopupIn(popupView, anchor, x, y, popupW);
+        animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
     }
 
     private boolean isAppUninstallable(String packageName) {
@@ -4058,12 +4195,13 @@ public class MainActivity extends Activity {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_folder_options, null);
 
-        final PopupWindow popupWindow = new PopupWindow(popupView,
+        final FloatingGlassPopup popupWindow = new FloatingGlassPopup(this, popupView,
                 (int) (230 * getResources().getDisplayMetrics().density),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
 
         preparePixelPopupWindow(popupWindow, 24f);
         LauncherTheme.applyPopupMenuTheme(this, LauncherTheme.isNightMode(this), popupView);
+        bindWorkspaceLensBackdrop(popupView);
 
         // Rename Folder
         View vRename = popupView.findViewById(R.id.folder_item_rename);
@@ -4202,7 +4340,7 @@ public class MainActivity extends Activity {
             anchorX = screenPos[0];
             anchorY = screenPos[1];
         }
-        int popupW = (int) (230 * density);
+        int popupW = (int) (252 * density);
 
         int x = Math.max(20, Math.min(anchorX, getScreenWidth() - popupW - 20));
         int y = Math.max(100, anchorY - (int) (140 * density));
@@ -4211,7 +4349,7 @@ public class MainActivity extends Activity {
         }
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
-        animateAnchoredPopupIn(popupView, anchor, x, y, popupW);
+        animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
     }
 
     private void showFolderPopup(final View anchorView, final FolderInfo folder, final int pageIdx, final int itemIdx) {
@@ -4241,13 +4379,13 @@ public class MainActivity extends Activity {
         final float[] closePivot = new float[]{popupWidth / 2f, 0f};
         final boolean[] isClosingFolderAnim = new boolean[]{false};
         final boolean[] realFolderDismissPending = new boolean[]{false};
-        final PopupWindow popupWindow = new PopupWindow(dialogView,
+        final FloatingGlassPopup popupWindow = new FloatingGlassPopup(this, dialogView,
                 popupWidth,
                 ViewGroup.LayoutParams.WRAP_CONTENT, true) {
             @Override
-            public void dismiss() {
+            protected void handleInternalDismiss() {
                 if (realFolderDismissPending[0]) {
-                    super.dismiss();
+                    superDismiss();
                     return;
                 }
                 if (isClosingFolderAnim[0]) {
@@ -4259,12 +4397,13 @@ public class MainActivity extends Activity {
                         || isFinishing()
                         || dialogView.getWindowToken() == null) {
                     realFolderDismissPending[0] = true;
-                    super.dismiss();
+                    superDismiss();
                     return;
                 }
                 isClosingFolderAnim[0] = true;
                 hideKeyboard(etTitle);
-                final PopupWindow self = this;
+                clearWindowBlurImmediately();
+                final FloatingGlassPopup self = this;
                 UiMotion.animateFolderPopOut(dialogView, closePivot[0], closePivot[1], new Runnable() {
                     @Override
                     public void run() {
@@ -4280,6 +4419,7 @@ public class MainActivity extends Activity {
         };
         preparePixelPopupWindow(popupWindow, 28f * density);
         LauncherTheme.applyPopupMenuTheme(this, LauncherTheme.isNightMode(this), dialogView);
+        bindWorkspaceLensBackdrop(dialogView);
 
         // Compute uniform cell row height (~88dp for 56dp icon + label + spacing) when paged
         int rowHeightPx = Math.round(86 * density);
@@ -4379,7 +4519,11 @@ public class MainActivity extends Activity {
                     if (app != null) {
                         View iconView = view != null ? view.findViewById(R.id.iv_app_icon) : null;
                         pendingFolderLaunchPopup = popupWindow;
-                        dialogView.animate().alpha(0f).setDuration(90L).start();
+                        popupWindow.clearWindowBlurImmediately();
+                        dialogView.animate().alpha(0f).scaleX(0.93f).scaleY(0.93f)
+                                .setDuration(DisplayRefreshHelper.scaleDurationMs(155))
+                                .setInterpolator(new DecelerateInterpolator())
+                                .start();
                         launchApp(app, iconView != null ? iconView : view);
                         mainHandler.postDelayed(new Runnable() {
                             @Override
@@ -4800,7 +4944,7 @@ public class MainActivity extends Activity {
                 this,
                 homeScreen,
                 appDrawer,
-                gvApps,
+                lvApps,
                 etDrawerSearch,
                 new AppDrawerController.Host() {
                     @Override
@@ -4810,7 +4954,7 @@ public class MainActivity extends Activity {
                                 && activeWidgetResizeOverlay == null
                                 && resizingWidgetId == -1
                                 && touchedSwipeUpItem == null
-                                && (customizationPanelOverlay == null || customizationPanelOverlay.getVisibility() != View.VISIBLE)
+                                && !isCustomizationPanelShown()
                                 && (hsvHomePages == null || !hsvHomePages.isPaging());
                     }
 
@@ -4839,12 +4983,43 @@ public class MainActivity extends Activity {
                             }
                         } else if (openFraction <= 0.02f && wasSettledOpenForSearch) {
                             wasSettledOpenForSearch = false;
-                            if (activeDrawerTab == ProfileHelper.TAB_PRIVATE || isPrivateVaultUnlocked) {
-                                isPrivateVaultUnlocked = false;
-                                switchDrawerTab(ProfileHelper.TAB_PERSONAL);
+                            if (isPrivateVaultUnlocked
+                                    && LawnchairPrefsHelper.getPrivateAutoLockMode(MainActivity.this)
+                                    == LawnchairPrefsHelper.PRIVATE_AUTOLOCK_DRAWER_CLOSE) {
+                                lockPrivateSpace(false);
                             }
                         }
                         lastDrawerOpenFraction = openFraction;
+                        int pageCountSafe = Math.max(1, pages.size());
+                        float wallOff = pageCountSafe <= 1 ? 0.5f : Math.max(0f, Math.min(1f, currentPage / (float) (pageCountSafe - 1)));
+                        LiquidGlassEngine.setHomeMotionState(
+                                wallOff, LawnchairPrefsHelper.isWallpaperScrollEnabled(MainActivity.this),
+                                openFraction, 0f);
+                        if (openFraction <= 0.02f && drawerSearchCondenseController != null) {
+                            drawerSearchCondenseController.resetImmediate();
+                        } else if (openFraction >= 0.65f && drawerSearchLiveBackdrop != null
+                                && LauncherTheme.isLiquidGlassIos(MainActivity.this)) {
+                            drawerSearchLiveBackdrop.requestCaptureNow(false);
+                        }
+                        if (drawerBackdropScrim != null) {
+                            if (openFraction <= 0.01f) {
+                                if (drawerBackdropScrim.getVisibility() != View.GONE) {
+                                    drawerBackdropScrim.setVisibility(View.GONE);
+                                }
+                            } else {
+                                if (drawerBackdropScrim.getVisibility() != View.VISIBLE) {
+                                    drawerBackdropScrim.setVisibility(View.VISIBLE);
+                                }
+                                drawerBackdropScrim.setBackgroundColor(
+                                        LauncherTheme.drawerBackdropScrimColor(
+                                                MainActivity.this, LauncherTheme.isNightMode(MainActivity.this)));
+                                drawerBackdropScrim.setAlpha(openFraction);
+                            }
+                        }
+                        if (drawerDragHandle != null) {
+                            float handleAlpha = Math.max(0f, Math.min(0.85f, 0.35f + (0.50f * openFraction)));
+                            drawerDragHandle.setAlpha(handleAlpha);
+                        }
                         float blurDensity = getResources().getDisplayMetrics().density;
                         float targetBlurDp = Build.VERSION.SDK_INT >= 31
                                 ? LauncherTheme.getDrawerBlurRadiusDp(MainActivity.this)
@@ -5081,7 +5256,7 @@ public class MainActivity extends Activity {
 
         boolean canRunHomeGestures = (drawerController == null || !drawerController.isVisibleOrAnimating())
                 && !isDiscoverFeedOpen
-                && (customizationPanelOverlay == null || customizationPanelOverlay.getVisibility() != View.VISIBLE)
+                && !isCustomizationPanelShown()
                 && !isWindowModeActive
                 && activeWidgetResizeOverlay == null
                 && !isDragActive;
@@ -5416,6 +5591,10 @@ public class MainActivity extends Activity {
 
     private void updateCustomizationPanelModePills() {
         int activeMode = FocusModeHelper.getActiveMode(this);
+        View focusContainer = findViewById(R.id.ll_panel_focus_modes);
+        if (focusContainer != null) {
+            focusContainer.setVisibility(activeMode != FocusModeHelper.MODE_STANDARD ? View.VISIBLE : View.GONE);
+        }
         boolean isNight = LauncherTheme.isNightMode(this);
         int[] ids = {R.id.panel_mode_standard, R.id.panel_mode_work, R.id.panel_mode_evening, R.id.panel_mode_travel};
         int actFill = LauncherTheme.accentPrimary(this, isNight);
@@ -5431,37 +5610,107 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isCustomizationPanelShown() {
+        return (customizationPanelOverlay != null && customizationPanelOverlay.getVisibility() == View.VISIBLE)
+                || (panelCustomizationDialog != null && panelCustomizationDialog.isShowing());
+    }
+
     private void showCustomizationPanel() {
-        if (isDragActive || isWindowModeActive || customizationPanelOverlay == null) return;
-        if (customizationPanelOverlay.getVisibility() == View.VISIBLE || isCustomizationPanelOpeningOrShown) return;
+        final boolean useGlassDialog = LauncherTheme.isLiquidGlass(this) && Build.VERSION.SDK_INT >= 31;
+        if (!useGlassDialog && (customizationPanelOverlay == null || customizationPanelOverlay.getVisibility() == View.VISIBLE)) {
+            return;
+        }
+        if (isCustomizationPanelShown() || isCustomizationPanelOpeningOrShown) return;
         if (appDrawer != null && appDrawer.getVisibility() == View.VISIBLE) return;
+        if (panelCustomizationCard == null) return;
 
         loadCustomizationWallpaperPreviewsAsync();
         updateCustomizationPanelModePills();
 
-        final float startOffsetY = 80f * getResources().getDisplayMetrics().density;
-        Object oldAnim = customizationPanelOverlay.getTag();
-        if (oldAnim instanceof ValueAnimator) {
-            ((ValueAnimator) oldAnim).cancel();
+        final float density = getResources().getDisplayMetrics().density;
+        final float startOffsetY = 80f * density;
+        if (customizationPanelOverlay != null) {
+            Object oldAnim = customizationPanelOverlay.getTag();
+            if (oldAnim instanceof ValueAnimator) {
+                ((ValueAnimator) oldAnim).cancel();
+            }
         }
         DisplayRefreshHelper.requestInteractiveBoost(this, true);
         isCustomizationPanelOpeningOrShown = true;
         boolean nightNow = LauncherTheme.isNightMode(this);
-        boolean glassNow = LauncherTheme.getActiveSurfaceStyle(this) == LauncherTheme.SURFACE_LIQUID_GLASS;
         LauncherTheme.applyCustomizationPanelTheme(this, nightNow, panelCustomizationCard);
-        customizationPanelOverlay.setBackgroundColor(glassNow ? Color.TRANSPARENT : 0x4D000000);
+
+        if (useGlassDialog) {
+            if (panelCustomizationCard.getParent() instanceof ViewGroup) {
+                ((ViewGroup) panelCustomizationCard.getParent()).removeView(panelCustomizationCard);
+            }
+            FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            panelCustomizationCard.setLayoutParams(cardLp);
+            int cardWidth = Math.max(Math.round(280 * density), getScreenWidth() - Math.round(32 * density));
+            final FloatingGlassPopup dlg = new FloatingGlassPopup(
+                    this, panelCustomizationCard, cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            dlg.setCornerDp(28f);
+            dlg.setOnDismissListener(new PopupWindow.OnDismissListener() {
+                @Override
+                public void onDismiss() {
+                    if (panelCustomizationDialog == dlg) {
+                        panelCustomizationDialog = null;
+                    }
+                    isCustomizationPanelOpeningOrShown = false;
+                    if (panelCustomizationCard != null && customizationPanelOverlay != null) {
+                        if (panelCustomizationCard.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) panelCustomizationCard.getParent()).removeView(panelCustomizationCard);
+                        }
+                        FrameLayout.LayoutParams restoreLp = new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        restoreLp.gravity = Gravity.BOTTOM;
+                        restoreLp.leftMargin = Math.round(16 * density);
+                        restoreLp.rightMargin = Math.round(16 * density);
+                        restoreLp.bottomMargin = Math.round(160 * density);
+                        panelCustomizationCard.setLayoutParams(restoreLp);
+                        UiMotion.resetPopupScaleState(panelCustomizationCard);
+                        customizationPanelOverlay.addView(panelCustomizationCard);
+                    }
+                    onPixelPopupDismissed(dlg);
+                    updateHomeSystemGestureExclusion();
+                }
+            });
+            panelCustomizationDialog = dlg;
+            registerPopupGlassBlur(dlg);
+            if (LauncherTheme.isLiquidGlassIos(this)) {
+                dlg.enableShrinkOnDismiss(0.5f, 0.90f);
+            }
+            bindWorkspaceLensBackdrop(panelCustomizationCard);
+            dlg.showAtLocation(rootLayout, Gravity.BOTTOM, 0, Math.round(160 * density));
+            UiMotion.animatePopIn(panelCustomizationCard, 0.5f, 0.85f, 18f);
+            updateHomeSystemGestureExclusion();
+            DisplayRefreshHelper.requestInteractiveBoost(this, false);
+            return;
+        }
+
+        if (panelCustomizationCard.getParent() != customizationPanelOverlay) {
+            if (panelCustomizationCard.getParent() instanceof ViewGroup) {
+                ((ViewGroup) panelCustomizationCard.getParent()).removeView(panelCustomizationCard);
+            }
+            FrameLayout.LayoutParams restoreLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            restoreLp.gravity = Gravity.BOTTOM;
+            restoreLp.leftMargin = Math.round(16 * density);
+            restoreLp.rightMargin = Math.round(16 * density);
+            restoreLp.bottomMargin = Math.round(160 * density);
+            panelCustomizationCard.setLayoutParams(restoreLp);
+            customizationPanelOverlay.addView(panelCustomizationCard);
+        }
+        customizationPanelOverlay.setBackgroundColor(0x4D000000);
         customizationPanelOverlay.setVisibility(View.VISIBLE);
         refreshLongPressGlassBlur();
-        if (glassNow && panelCustomizationCard != null && homeScreen != null) {
-            UiMotion.applyInCardFrostedGlass(panelCustomizationCard, homeScreen, nightNow, 28f);
-        }
         updateHomeSystemGestureExclusion();
         customizationPanelOverlay.setAlpha(0f);
-        if (panelCustomizationCard != null) {
-            panelCustomizationCard.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            panelCustomizationCard.setTranslationY(startOffsetY);
-            DisplayRefreshHelper.setFrameContentVelocity(panelCustomizationCard, 2800f);
-        }
+        UiMotion.resetPopupScaleState(panelCustomizationCard);
+        panelCustomizationCard.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        panelCustomizationCard.setTranslationY(startOffsetY);
+        DisplayRefreshHelper.setFrameContentVelocity(panelCustomizationCard, 2800f);
 
         final DisplayRefreshHelper.FramePacer pacer = new DisplayRefreshHelper.FramePacer();
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
@@ -5499,6 +5748,15 @@ public class MainActivity extends Activity {
     }
 
     private void hideCustomizationPanel() {
+        if (panelCustomizationDialog != null) {
+            FloatingGlassPopup dlg = panelCustomizationDialog;
+            panelCustomizationDialog = null;
+            isCustomizationPanelOpeningOrShown = false;
+            try {
+                if (dlg.isShowing()) dlg.dismiss();
+            } catch (Throwable ignored) {}
+            return;
+        }
         if (customizationPanelOverlay == null || customizationPanelOverlay.getVisibility() != View.VISIBLE) return;
 
         isCustomizationPanelOpeningOrShown = false;
@@ -5739,8 +5997,7 @@ public class MainActivity extends Activity {
                                         if (isThemedIconsEnabled()) {
                                             ensureThemedIconsReadyAsync();
                                         }
-                                        if (customizationPanelOverlay != null
-                                                && customizationPanelOverlay.getVisibility() == View.VISIBLE) {
+                                        if (isCustomizationPanelShown()) {
                                             loadCustomizationWallpaperPreviewsAsync();
                                         }
                                         Toast.makeText(MainActivity.this, "Wallpaper updated", Toast.LENGTH_SHORT).show();
@@ -5830,6 +6087,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void applyOneTimePixelParityDefaults() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.getBoolean("pref_px52_pixel_parity_v1", false)) return;
+        LauncherTheme.setActiveSurfaceStyle(this, LauncherTheme.SURFACE_PIXEL_CLEAN);
+        prefs.edit()
+                .putBoolean(PREF_KEY_DRAWER_CATEGORIES, false)
+                .putBoolean("pref_px52_pixel_parity_v1", true)
+                .apply();
+        LawnchairPrefsHelper.setHomeButtonAction(this, LawnchairPrefsHelper.HOME_BTN_DEFAULT);
+    }
+
     private void checkFirstRunRolePrompt() {
         try {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -5848,11 +6116,102 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private int lastAppliedIconShape = -1;
+    private int lastAppliedIconRoundness = -1;
+    private String lastAppliedIconPack = "";
+    private String lastAppliedSystemFontSig = "";
+
     private void showHomeSettingsDialog() {
-        showModernHomeSettings();
+        openHomeSettingsScreen(HomeSettingsActivity.SCREEN_ROOT);
     }
 
     private void showModernHomeSettings() {
+        openHomeSettingsScreen(HomeSettingsActivity.SCREEN_ROOT);
+    }
+
+    private void openHomeSettingsScreen(String screenId) {
+        try {
+            Intent intent = new Intent(this, HomeSettingsActivity.class);
+            if (!TextUtils.isEmpty(screenId)) {
+                intent.putExtra(HomeSettingsActivity.EXTRA_INITIAL_SCREEN, screenId);
+                if (HomeSettingsActivity.SCREEN_PRIVATE_SPACE.equals(screenId) && isPrivateVaultUnlocked) {
+                    intent.putExtra(HomeSettingsActivity.EXTRA_PRIVATE_VERIFIED, true);
+                }
+            }
+            startActivityForResult(intent, REQUEST_HOME_SETTINGS);
+            overridePendingTransition(android.R.anim.fade_in, 0);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Could not open Home settings", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void applyAllHomeSettingsFromPrefs() {
+        applyHomeRotationPreference();
+        if (hsvHomePages != null) {
+            hsvHomePages.setInfiniteScrollEnabled(LawnchairPrefsHelper.isInfiniteScrollEnabled(this));
+        }
+        applyHomeStatusBarSettings();
+        attachOriginalSearchWidgetToActiveContainer();
+        updateAtAGlanceVisibility();
+        refreshGlanceDateText();
+        applyIconScaleAndLabelSettings();
+        boolean themedHome = isThemedIconsEnabled();
+        for (HomeItemAdapter a : pageAdapters) {
+            a.setUseThemedIcons(themedHome);
+        }
+        if (themedHome) {
+            ensureThemedIconsReadyAsync();
+        }
+        if (appAdapter != null) {
+            appAdapter.setUseThemedIcons(LawnchairPrefsHelper.isThemedDrawerIconsEnabled(this));
+        }
+        if (drawerListAdapter != null) {
+            drawerListAdapter.setNumColumns(LawnchairPrefsHelper.getDrawerColumns(this));
+        }
+        if (drawerScrollbar != null) {
+            drawerScrollbar.setVisibility(LawnchairPrefsHelper.isDrawerShowScrollbar(this)
+                    ? View.VISIBLE : View.GONE);
+        }
+        lastAppliedDrawerBottomOrder = null;
+        applyDrawerLayoutOrder();
+        syncDrawerSearchCapsuleMode(isDrawerGoogleWidgetEnabled());
+        syncSearchBarProviderHint();
+        invalidateAllHomeFolderCaches();
+        for (HomeItemAdapter a : pageAdapters) {
+            a.notifyDataSetChanged();
+        }
+        renderDock();
+        updatePageDots(currentPage);
+        renderAllSavedWidgets();
+        applySystemTheme(getResources().getConfiguration());
+        if (!isDiscoverFeedEnabled() && isDiscoverFeedOpen) {
+            closeDiscoverFeed();
+        }
+        if (hasLoadedInitialWorkspace) {
+            rebuildDrawerProfilePartitions();
+        }
+        int curShape = getSavedIconShapeMode();
+        int curRoundness = LawnchairPrefsHelper.getIconCornerRoundnessPct(this);
+        String curPack = IconPackHelper.getActiveIconPackPackage(this);
+        if ((lastAppliedIconShape != -1 && lastAppliedIconShape != curShape)
+                || (lastAppliedIconRoundness != -1 && lastAppliedIconRoundness != curRoundness)
+                || !TextUtils.equals(lastAppliedIconPack, curPack)) {
+            lastAppliedIconShape = curShape;
+            lastAppliedIconRoundness = curRoundness;
+            lastAppliedIconPack = curPack != null ? curPack : "";
+            appInfoCache.evictAll();
+            IconPackHelper.clearCache();
+            if (hasLoadedInitialWorkspace) {
+                scheduleInstalledAppsRefresh(false, 20L);
+            }
+        } else {
+            lastAppliedIconShape = curShape;
+            lastAppliedIconRoundness = curRoundness;
+            lastAppliedIconPack = curPack != null ? curPack : "";
+        }
+    }
+
+    private void unusedLegacyShowModernHomeSettings() {
         View sheetView = LayoutInflater.from(this).inflate(R.layout.dialog_home_settings, null);
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(sheetView)
@@ -5893,8 +6252,8 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 LauncherTheme.applySettingsSheetTheme(MainActivity.this, isNight, sheetView.findViewById(R.id.settings_sheet_root));
-                boolean isGlassStyle = (LauncherTheme.getActiveSurfaceStyle(MainActivity.this) == LauncherTheme.SURFACE_LIQUID_GLASS);
-                UiMotion.setDialogBlurBehindDp(dialog.getWindow(), isGlassStyle ? 22f : 0f);
+                boolean isGlassStyle = LauncherTheme.isLiquidGlass(MainActivity.this);
+                UiMotion.setDialogBlurBehindDp(dialog.getWindow(), isGlassStyle ? 24f : 0f);
                 if (settingsCardsContainer == null) return;
                 for (int i = 0; i < settingsCardsContainer.getChildCount(); i++) {
                     View card = settingsCardsContainer.getChildAt(i);
@@ -5914,6 +6273,9 @@ public class MainActivity extends Activity {
                 final TextView btnSurfPixel = dialog.findViewById(R.id.btn_surface_pixel);
                 final TextView btnSurfGlass = dialog.findViewById(R.id.btn_surface_glass);
                 final TextView btnSurfAmoled = dialog.findViewById(R.id.btn_surface_amoled);
+                if (btnSurfGlass != null) {
+                    btnSurfGlass.setText("Pixel Blur");
+                }
                 final TextView[] surfViews = {btnSurfPixel, btnSurfGlass, btnSurfAmoled};
                 final int[] surfModes = {
                         LauncherTheme.SURFACE_PIXEL_CLEAN,
@@ -6163,6 +6525,15 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putInt(PREF_KEY_ICON_SHAPE, sm).apply();
+                        if (sm == IconNormalizer.SHAPE_CIRCLE) {
+                            LawnchairPrefsHelper.setIconCornerRoundnessPct(MainActivity.this, 100);
+                        } else if (sm == IconNormalizer.SHAPE_ROUNDED_SQUARE) {
+                            LawnchairPrefsHelper.setIconCornerRoundnessPct(MainActivity.this, 48);
+                        } else if (sm == IconNormalizer.SHAPE_SQUIRCLE) {
+                            LawnchairPrefsHelper.setIconCornerRoundnessPct(MainActivity.this, 68);
+                        } else if (sm == IconNormalizer.SHAPE_TEARDROP) {
+                            LawnchairPrefsHelper.setIconCornerRoundnessPct(MainActivity.this, 80);
+                        }
                         updateShapePills.run();
                         appInfoCache.evictAll();
                         scheduleInstalledAppsRefresh(false, 20L);
@@ -6544,8 +6915,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onDrawerOptionsChanged() {
-                if (gvApps != null) {
-                    gvApps.setNumColumns(LawnchairPrefsHelper.getDrawerColumns(MainActivity.this));
+                if (drawerListAdapter != null) {
+                    drawerListAdapter.setNumColumns(LawnchairPrefsHelper.getDrawerColumns(MainActivity.this));
                 }
                 if (drawerScrollbar != null) {
                     drawerScrollbar.setVisibility(LawnchairPrefsHelper.isDrawerShowScrollbar(MainActivity.this)
@@ -6730,11 +7101,13 @@ public class MainActivity extends Activity {
         if (other != null) other.setVisibility(View.GONE);
         if (target == null) return;
 
-        if (searchWidgetHostView != null) {
-            View fallbackPill = findViewById(R.id.pixel_search_bar);
+        boolean glassReplaceSearchWidget = LauncherTheme.isLiquidGlass(this);
+        View fallbackPill = findViewById(R.id.pixel_search_bar);
+        if (searchWidgetHostView != null && !glassReplaceSearchWidget) {
             if (fallbackPill != null) {
                 fallbackPill.setVisibility(View.GONE);
             }
+            searchWidgetHostView.setVisibility(View.VISIBLE);
             target.setClipChildren(false);
             target.setClipToPadding(false);
             if (searchWidgetHostView.getParent() instanceof ViewGroup && searchWidgetHostView.getParent() != target) {
@@ -6751,17 +7124,16 @@ public class MainActivity extends Activity {
             }
             searchWidgetHostView.setClipToPadding(false);
             updateGoogleWidgetSizing(searchWidgetHostView, topPos ? 32f : 40f, 56, 64);
-        } else if (topPos && bottomContainer != null && topContainer != null) {
-            View fallbackPill = findViewById(R.id.pixel_search_bar);
-            if (fallbackPill != null && fallbackPill.getParent() != topContainer) {
-                ((ViewGroup) fallbackPill.getParent()).removeView(fallbackPill);
-                topContainer.addView(fallbackPill);
+        } else {
+            if (searchWidgetHostView != null) {
+                searchWidgetHostView.setVisibility(View.GONE);
             }
-        } else if (!topPos && bottomContainer != null) {
-            View fallbackPill = findViewById(R.id.pixel_search_bar);
-            if (fallbackPill != null && fallbackPill.getParent() != bottomContainer) {
-                ((ViewGroup) fallbackPill.getParent()).removeView(fallbackPill);
-                bottomContainer.addView(fallbackPill);
+            if (fallbackPill != null) {
+                fallbackPill.setVisibility(View.VISIBLE);
+                if (fallbackPill.getParent() instanceof ViewGroup && fallbackPill.getParent() != target) {
+                    ((ViewGroup) fallbackPill.getParent()).removeView(fallbackPill);
+                    target.addView(fallbackPill);
+                }
             }
         }
 
@@ -6969,8 +7341,21 @@ public class MainActivity extends Activity {
                 ((TextView) tvW).setText(wText);
                 tvW.setVisibility(showWeather ? View.VISIBLE : View.GONE);
             }
-            View chipRow = v.findViewWithTag("glance_context_row");
+            final View chipRow = v.findViewWithTag("glance_context_row");
             if (chipRow != null) {
+                float dChip = getResources().getDisplayMetrics().density;
+                if (LauncherTheme.isLiquidGlassIos(this)) {
+                    if (!(chipRow.getBackground() instanceof LiquidGlassEngine.OpticalGlassLensDrawable)) {
+                        chipRow.setBackground(LauncherTheme.makeLiquidGlassIosLensDrawable(
+                                this, chipRow, LauncherTheme.isNightMode(this),
+                                LiquidGlassEngine.ROLE_HOME_PILL, 14f * dChip, 14f * dChip));
+                    }
+                } else if (LauncherTheme.isLiquidGlass(this)) {
+                    chipRow.setBackground(LauncherTheme.makeLiquidGlassDrawable(this, LauncherTheme.isNightMode(this), 14f * dChip, 14f * dChip, 0.9f * dChip, false));
+                    LiquidGlassEngine.attachTouchSpecular(chipRow);
+                } else {
+                    chipRow.setBackground(LauncherTheme.makeRoundedRectDrawable(0x44000000, 0x33FFFFFF, 14f * dChip, 0.7f * dChip));
+                }
                 final String focusBadge = FocusModeHelper.getFocusBadgeText(this);
                 if (chip != null) {
                     chipRow.setVisibility(View.VISIBLE);
@@ -7012,7 +7397,8 @@ public class MainActivity extends Activity {
                 if (media != null && isNotificationDotsEnabled() && showNowPlaying) {
                     boolean isNight = LauncherTheme.isNightMode(this);
                     mediaCard.setVisibility(View.VISIBLE);
-                    mediaCard.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 16f));
+                    mediaCard.setBackground(LauncherTheme.makeSurfaceCardDrawable(
+                            this, mediaCard, isNight, 16f, LiquidGlassEngine.ROLE_HOME_PILL));
                     View ivArt = v.findViewWithTag("glance_media_art");
                     if (ivArt instanceof ImageView) {
                         if (media.albumArt != null) {
@@ -7197,7 +7583,17 @@ public class MainActivity extends Activity {
         lpCtx.topMargin = Math.round(3 * density);
         contextRow.setLayoutParams(lpCtx);
         contextRow.setPadding(Math.round(8 * density), Math.round(3 * density), Math.round(10 * density), Math.round(3 * density));
-        contextRow.setBackground(LauncherTheme.makeRoundedRectDrawable(0x44000000, 0x33FFFFFF, 14f * density, 0.7f * density));
+        boolean glassCtx = LauncherTheme.isLiquidGlass(this);
+        if (LauncherTheme.isLiquidGlassIos(this)) {
+            contextRow.setBackground(LauncherTheme.makeLiquidGlassIosLensDrawable(
+                    this, contextRow, LauncherTheme.isNightMode(this),
+                    LiquidGlassEngine.ROLE_HOME_PILL, 14f * density, 14f * density));
+        } else if (glassCtx) {
+            contextRow.setBackground(LauncherTheme.makeLiquidGlassDrawable(this, LauncherTheme.isNightMode(this), 14f * density, 14f * density, 0.9f * density, false));
+            LiquidGlassEngine.attachTouchSpecular(contextRow);
+        } else {
+            contextRow.setBackground(LauncherTheme.makeRoundedRectDrawable(0x44000000, 0x33FFFFFF, 14f * density, 0.7f * density));
+        }
         contextRow.setVisibility(View.GONE);
         contextRow.setClickable(true);
         contextRow.setFocusable(true);
@@ -7866,15 +8262,18 @@ public class MainActivity extends Activity {
                 2.4f * density));
         frame.setElevation(24f);
 
-        // Floating Pixel / Lawnchair Liquid Glass Quick-Action Pill Bar outside the widget bounds
+        // Floating Pixel Launcher Quick-Action Pill Bar outside widget bounds
         final LinearLayout actionBar = new LinearLayout(this);
         actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setGravity(Gravity.CENTER_VERTICAL);
-        int barFill = isNight ? 0xF7141A23 : 0xFCFFFFFF;
-        int barStroke = isNight ? 0x70FFFFFF : 0xD8FFFFFF;
-        actionBar.setBackground(LauncherTheme.makeRoundedRectDrawable(
-                barFill, barStroke, 22f * density, 1.15f * density));
-        actionBar.setPadding(Math.round(8 * density), Math.round(5 * density), Math.round(8 * density), Math.round(5 * density));
+        int styleNow = LauncherTheme.getActiveSurfaceStyle(this);
+        if (LauncherTheme.isLiquidGlass(styleNow)) {
+            actionBar.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 24f));
+        } else {
+            int barFill = isNight ? 0xF714151B : 0xFCFFFFFF;
+            actionBar.setBackground(LauncherTheme.makeRoundedRectDrawable(barFill, Color.TRANSPARENT, 24f * density, 0f));
+        }
+        actionBar.setPadding(Math.round(8 * density), Math.round(4 * density), Math.round(8 * density), Math.round(4 * density));
         actionBar.setElevation(32f);
 
         final boolean isStacked = (pw.stackIds.size() > 1);
@@ -7892,25 +8291,47 @@ public class MainActivity extends Activity {
         final boolean allowVertical = (resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0;
         final boolean supportsResize = allowHorizontal || allowVertical;
 
-        final TextView pillSpanDone = new TextView(this);
-        pillSpanDone.setText((supportsResize ? "Done (" + pw.spanCols + "×" + pw.spanRows + ")" : "Done • Fixed"));
-        pillSpanDone.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        pillSpanDone.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        pillSpanDone.setTextColor(LauncherTheme.onAccentContainer(this, isNight));
-        pillSpanDone.setBackground(LauncherTheme.makeRoundedRectDrawable(
-                LauncherTheme.accentContainer(this, isNight), Color.TRANSPARENT, 16f * density, 0));
-        pillSpanDone.setPadding(Math.round(12 * density), Math.round(6 * density), Math.round(12 * density), Math.round(6 * density));
-        pillSpanDone.setOnClickListener(new View.OnClickListener() {
+        // Primary "✕ Remove" pill (Pixel Launcher parity)
+        LinearLayout pillRemoveRow = new LinearLayout(this);
+        pillRemoveRow.setOrientation(LinearLayout.HORIZONTAL);
+        pillRemoveRow.setGravity(Gravity.CENTER_VERTICAL);
+        pillRemoveRow.setBackgroundResource(R.drawable.popup_item_bg);
+        pillRemoveRow.setPadding(Math.round(10 * density), Math.round(6 * density),
+                Math.round(12 * density), Math.round(6 * density));
+        ImageView ivRem = new ImageView(this);
+        int remSz = Math.round(16 * density);
+        LinearLayout.LayoutParams rIvLp = new LinearLayout.LayoutParams(remSz, remSz);
+        rIvLp.setMarginEnd(Math.round(6 * density));
+        ivRem.setLayoutParams(rIvLp);
+        ivRem.setImageResource(R.drawable.ic_remove);
+        ivRem.setColorFilter(LauncherTheme.textPrimary(isNight));
+        pillRemoveRow.addView(ivRem);
+        TextView tvRem = new TextView(this);
+        tvRem.setText("Remove");
+        tvRem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        tvRem.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tvRem.setTextColor(LauncherTheme.textPrimary(isNight));
+        pillRemoveRow.addView(tvRem);
+        pillRemoveRow.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 exitWidgetResizeMode();
+                removeWidgetFromPage(pw.page, pw.id);
             }
         });
-        actionBar.addView(pillSpanDone);
+        actionBar.addView(pillRemoveRow);
 
         if (hasConfigure) {
-            TextView pillConfig = createWidgetActionChip("Settings", LauncherTheme.textPrimary(isNight), density);
-            pillConfig.setOnClickListener(new View.OnClickListener() {
+            ImageView ivCfg = new ImageView(this);
+            int cfgSz = Math.round(32 * density);
+            ivCfg.setLayoutParams(new LinearLayout.LayoutParams(cfgSz, cfgSz));
+            ivCfg.setPadding(Math.round(7 * density), Math.round(7 * density),
+                    Math.round(7 * density), Math.round(7 * density));
+            ivCfg.setImageResource(R.drawable.ic_settings);
+            ivCfg.setColorFilter(LauncherTheme.textPrimary(isNight));
+            ivCfg.setBackgroundResource(R.drawable.popup_item_bg);
+            ivCfg.setContentDescription("Widget settings");
+            ivCfg.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     exitWidgetResizeMode();
@@ -7922,19 +8343,8 @@ public class MainActivity extends Activity {
                     }
                 }
             });
-            actionBar.addView(pillConfig);
+            actionBar.addView(ivCfg);
         }
-
-        TextView pillStackAdd = createWidgetActionChip("+ Stack", LauncherTheme.textPrimary(isNight), density);
-        pillStackAdd.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                exitWidgetResizeMode();
-                pendingStackTargetWidgetId = pw.id;
-                showGroupedWidgetPicker();
-            }
-        });
-        actionBar.addView(pillStackAdd);
 
         if (isStacked && wrapper instanceof WidgetStackHelper.WidgetStackFrame) {
             TextView pillNext = createWidgetActionChip("Next", LauncherTheme.textPrimary(isNight), density);
@@ -7947,15 +8357,25 @@ public class MainActivity extends Activity {
             actionBar.addView(pillNext);
         }
 
-        TextView pillRemove = createWidgetActionChip("Remove", 0xFFFF6B6B, density);
-        pillRemove.setOnClickListener(new View.OnClickListener() {
+        final TextView pillSpanDone = new TextView(this);
+        pillSpanDone.setText("Done");
+        pillSpanDone.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        pillSpanDone.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        pillSpanDone.setTextColor(LauncherTheme.onAccentContainer(this, isNight));
+        pillSpanDone.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                LauncherTheme.accentContainer(this, isNight), Color.TRANSPARENT, 16f * density, 0));
+        pillSpanDone.setPadding(Math.round(12 * density), Math.round(5 * density), Math.round(12 * density), Math.round(5 * density));
+        LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        doneLp.setMarginStart(Math.round(4 * density));
+        pillSpanDone.setLayoutParams(doneLp);
+        pillSpanDone.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 exitWidgetResizeMode();
-                removeWidgetFromPage(pw.page, pw.id);
             }
         });
-        actionBar.addView(pillRemove);
+        actionBar.addView(pillSpanDone);
 
         actionBar.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, overlay.getWidth()), View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -8005,7 +8425,7 @@ public class MainActivity extends Activity {
             final int maxSpanR = calcMaxSpanR;
 
             final int touchPx = Math.round(38 * density);
-            final int dotPx = Math.round(16 * density);
+            final int dotPx = Math.round(14 * density);
             final View[] edgeKnobs = new View[4];
             for (int dir = 0; dir < 4; dir++) {
                 boolean isHorizDir = (dir == 0 || dir == 2);
@@ -8884,10 +9304,22 @@ public class MainActivity extends Activity {
         } else if (requestCode == REQUEST_PRIVATE_AUTH) {
             if (resultCode == RESULT_OK) {
                 isPrivateVaultUnlocked = true;
-                activeDrawerTab = ProfileHelper.TAB_PRIVATE;
-                applyActiveDrawerTabList();
-                Toast.makeText(this, "Private Vault unlocked", Toast.LENGTH_SHORT).show();
+                UserHandle pUser = ProfileHelper.findPrivateProfile(this);
+                if (pUser != null) {
+                    ProfileHelper.requestQuietMode(this, pUser, false);
+                }
+                refreshPrivateSpaceCardUi(true);
+                scheduleInstalledAppsRefresh(false, 80L);
+                Toast.makeText(this, "Private space unlocked", Toast.LENGTH_SHORT).show();
             } else {
+                Toast.makeText(this, "Authentication canceled", Toast.LENGTH_SHORT).show();
+            }
+        } else if (requestCode == REQUEST_APP_LOCK_AUTH) {
+            Runnable cb = pendingAppLockSuccessCallback;
+            pendingAppLockSuccessCallback = null;
+            if (resultCode == RESULT_OK && cb != null) {
+                cb.run();
+            } else if (cb != null) {
                 Toast.makeText(this, "Authentication canceled", Toast.LENGTH_SHORT).show();
             }
         } else if (requestCode == REQUEST_BACKUP_EXPORT) {
@@ -8926,6 +9358,29 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Discover synced with " + accountName, Toast.LENGTH_SHORT).show();
                 }
             }
+        } else if (requestCode == REQUEST_HOME_SETTINGS) {
+            if (data != null) {
+                if (data.getBooleanExtra(HomeSettingsActivity.RESULT_BACKUP_RESTORED, false)) {
+                    currentGridMode = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(PREF_KEY_GRID_MODE, GRID_MODE_4X5);
+                    loadPages();
+                    loadDockApps();
+                    setupPagesLayout();
+                    refreshAllPages();
+                } else if (data.getBooleanExtra(HomeSettingsActivity.RESULT_RELOAD_GRID, false)) {
+                    int gm = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(PREF_KEY_GRID_MODE, GRID_MODE_4X5);
+                    if (gm != currentGridMode) {
+                        setGridMode(gm);
+                    }
+                }
+                int reqFocus = data.getIntExtra(HomeSettingsActivity.RESULT_SWITCH_FOCUS_MODE, -1);
+                if (reqFocus >= 0 && reqFocus != FocusModeHelper.getActiveMode(this)) {
+                    switchHomeFocusMode(reqFocus);
+                }
+                if (data.getBooleanExtra(HomeSettingsActivity.RESULT_CLEAR_HOME, false)) {
+                    clearHomeScreenLayout();
+                }
+            }
+            applyAllHomeSettingsFromPrefs();
         }
     }
 
@@ -9177,7 +9632,11 @@ public class MainActivity extends Activity {
             llDockIcons.setVisibility(showDock ? View.VISIBLE : View.GONE);
             llDockIcons.setWeightSum((float) dockCount);
             if (dockBg && showDock) {
-                llDockIcons.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 24f));
+                // Pass hostView=null so adaptive ink polarity never tints dock app icon ImageViews
+                llDockIcons.setBackground(LauncherTheme.makeSurfaceCardDrawable(
+                        this, null, isNight, 24f, LiquidGlassEngine.ROLE_HOME_PILL));
+                LiquidGlassEngine.registerWallpaperObserverView(llDockIcons);
+                LiquidGlassEngine.attachTouchSpecular(llDockIcons);
                 llDockIcons.setPadding(Math.round(6 * density), Math.round(4 * density), Math.round(6 * density), Math.round(4 * density));
             } else {
                 llDockIcons.setBackground(null);
@@ -9284,6 +9743,7 @@ public class MainActivity extends Activity {
                     obj.put("pkg", a.packageName);
                     obj.put("act", a.activityName);
                     obj.put("label", a.label);
+                    obj.put("user", a.userSerial);
                 }
                 arr.put(obj);
             }
@@ -9383,12 +9843,13 @@ public class MainActivity extends Activity {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_dock_menu, null);
 
-        final PopupWindow popupWindow = new PopupWindow(popupView,
-                (int) (256 * getResources().getDisplayMetrics().density),
+        final FloatingGlassPopup popupWindow = new FloatingGlassPopup(this, popupView,
+                (int) (252 * getResources().getDisplayMetrics().density),
                 ViewGroup.LayoutParams.WRAP_CONTENT, true);
 
         preparePixelPopupWindow(popupWindow, 24f);
         LauncherTheme.applyPopupMenuTheme(this, LauncherTheme.isNightMode(this), popupView);
+        bindWorkspaceLensBackdrop(popupView);
 
         if (currentApp != null) {
             populatePopupNotificationsAndShortcuts(
@@ -9510,7 +9971,7 @@ public class MainActivity extends Activity {
         }
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
-        animateAnchoredPopupIn(popupView, anchor, x, y, popupW);
+        animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
     }
 
     private void showAppPickerDialog(final int slot) {
@@ -9533,8 +9994,10 @@ public class MainActivity extends Activity {
 
         int width = (int) (320 * getResources().getDisplayMetrics().density);
         int height = (int) (460 * getResources().getDisplayMetrics().density);
-        final PopupWindow pickerPopup = new PopupWindow(dialogView, width, height, true);
+        final FloatingGlassPopup pickerPopup = new FloatingGlassPopup(this, dialogView, width, height, true);
         preparePixelPopupWindow(pickerPopup, 28f);
+        LauncherTheme.applyPopupMenuTheme(this, LauncherTheme.isNightMode(this), dialogView);
+        bindWorkspaceLensBackdrop(dialogView);
 
         gv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
@@ -9567,25 +10030,113 @@ public class MainActivity extends Activity {
 
     private void setupDrawer() {
         appAdapter = new AppAdapter(this, appList);
+        int drawerCols = LawnchairPrefsHelper.getDrawerColumns(this);
+        appAdapter.setNumColumns(drawerCols);
         appAdapter.setShowNotificationDots(isNotificationDotsEnabled());
-        appAdapter.setIconScale(getSavedIconScale());
+        appAdapter.setIconScale(LawnchairPrefsHelper.getDrawerIconScale(this));
         appAdapter.setLabelScale(LawnchairPrefsHelper.getLabelScale(this));
-        appAdapter.setTwoLineLabels(LawnchairPrefsHelper.isTwoLineLabelsEnabled(this));
-        gvApps.setNumColumns(LawnchairPrefsHelper.getDrawerColumns(this));
-        gvApps.setAdapter(appAdapter);
+        appAdapter.setTwoLineLabels(LawnchairPrefsHelper.isShowLongAppNamesEnabled(this));
+        appAdapter.setUseThemedIcons(LawnchairPrefsHelper.isThemedDrawerIconsEnabled(this));
+        drawerListAdapter = new DrawerListAdapter(this, appAdapter);
+        drawerListAdapter.setNumColumns(drawerCols);
+        drawerListAdapter.setOnCellInteractionListener(new DrawerListAdapter.OnCellInteractionListener() {
+            @Override
+            public void onAppClick(View cellView, AppInfo app) {
+                if (!isGestureTapEligible()) return;
+                View iconView = cellView != null ? cellView.findViewById(R.id.iv_app_icon) : null;
+                launchApp(app, iconView != null ? iconView : cellView);
+            }
+
+            @Override
+            public boolean onAppLongClick(final View cellView, final AppInfo app) {
+                if (!canStartGestureDragHold() || app == null) return false;
+                scheduleDeferredDragHold(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (drawerController != null && drawerController.isVisibleOrAnimating() && !drawerController.isDragging()) {
+                            startDragFromDrawer(cellView, app);
+                        }
+                    }
+                }, LONG_PRESS_DRAWER_HOLD_MS);
+                return true;
+            }
+        });
+        lvApps.setAdapter(drawerListAdapter);
         applyRefreshAdaptedScrollPhysics();
         setupDrawerProfileTabUi();
         syncSearchBarProviderHint();
-        if (drawerScrollbar != null && gvApps != null) {
-            drawerScrollbar.attachToGridView(gvApps, appAdapter);
+        if (drawerScrollbar != null && lvApps != null) {
+            drawerScrollbar.attachToListView(lvApps, drawerListAdapter, appAdapter);
             drawerScrollbar.setVisibility(LawnchairPrefsHelper.isDrawerShowScrollbar(this) ? View.VISIBLE : View.GONE);
+            drawerSearchCondenseController = new UiMotion.ScrollCondenseController(
+                    drawerSearchBar, 0.90f, 0.85f, isDrawerBottomSearchEnabled() ? 4f : -4f);
+            drawerSearchLiveBackdrop = new LiquidGlassEngine.LiveRegionBackdrop(
+                    drawerSearchBar,
+                    lvApps,
+                    null,
+                    LauncherTheme.isNightMode(this) ? 0x1E08121E : 0x1CEAF3FC,
+                    new LiquidGlassEngine.InkPolarityListener() {
+                        @Override
+                        public void onPolarityChanged(boolean isLightBackdrop, float luminance01) {
+                            if (LauncherTheme.isLiquidGlassIos(MainActivity.this) && drawerSearchBar != null) {
+                                LauncherTheme.applyAdaptiveInkPolarity(
+                                        MainActivity.this, drawerSearchBar, isLightBackdrop);
+                            }
+                        }
+                    });
+            bindDrawerSearchLensBackdrop();
             drawerScrollbar.setOnExternalScrollListener(new AbsListView.OnScrollListener() {
                 @Override
-                public void onScrollStateChanged(AbsListView view, int scrollState) {}
+                public void onScrollStateChanged(AbsListView view, int scrollState) {
+                    if (scrollState == SCROLL_STATE_IDLE && LauncherTheme.isLiquidGlassIos(MainActivity.this)) {
+                        LiquidGlassEngine.setHomeMotionState(0.5f, true, lastDrawerOpenFraction, 0f);
+                        if (drawerSearchLiveBackdrop != null) {
+                            drawerSearchLiveBackdrop.requestCaptureNow(true);
+                        }
+                    }
+                }
 
                 @Override
                 public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount, int totalItemCount) {
-                    syncDrawerHeaderScroll();
+                    if (lvApps == null || !LauncherTheme.isLiquidGlassIos(MainActivity.this)) return;
+                    if (appDrawer == null || appDrawer.getVisibility() != View.VISIBLE) return;
+                    View firstChild = lvApps.getChildAt(0);
+                    int curTop = (firstChild != null) ? firstChild.getTop() : 0;
+                    int deltaY = 0;
+                    if (firstVisibleItem == lastDrawerScrollFirstPos) {
+                        deltaY = curTop - lastDrawerScrollTopPx;
+                    } else if (firstVisibleItem > lastDrawerScrollFirstPos) {
+                        deltaY = -40;
+                    } else {
+                        deltaY = 40;
+                    }
+                    lastDrawerScrollFirstPos = firstVisibleItem;
+                    lastDrawerScrollTopPx = curTop;
+
+                    boolean isAtVeryTop = (firstVisibleItem == 0 && curTop >= lvApps.getPaddingTop() - Math.round(10f * getResources().getDisplayMetrics().density));
+                    boolean isFocused = etDrawerSearch != null && (etDrawerSearch.hasFocus() || etDrawerSearch.length() > 0);
+                    if (drawerSearchCondenseController != null) {
+                        if (isAtVeryTop || isFocused) {
+                            lastDrawerScrollDyAccum = 0;
+                            drawerSearchCondenseController.setCondensed(false);
+                        } else {
+                            lastDrawerScrollDyAccum = Math.max(-60, Math.min(60, lastDrawerScrollDyAccum + deltaY));
+                            if (deltaY < -4) {
+                                drawerSearchCondenseController.setCondensed(true);
+                            } else if (deltaY > 10 || lastDrawerScrollDyAccum > 24) {
+                                drawerSearchCondenseController.setCondensed(false);
+                            }
+                        }
+                    }
+                    float scrollTilt = Math.max(-0.55f, Math.min(0.55f, deltaY * 0.015f));
+                    int pageCountSafe = Math.max(1, pages.size());
+                    float wallOff = pageCountSafe <= 1 ? 0.5f : Math.max(0f, Math.min(1f, currentPage / (float) (pageCountSafe - 1)));
+                    LiquidGlassEngine.setHomeMotionState(
+                            wallOff, LawnchairPrefsHelper.isWallpaperScrollEnabled(MainActivity.this),
+                            lastDrawerOpenFraction, scrollTilt);
+                    if (drawerSearchLiveBackdrop != null) {
+                        drawerSearchLiveBackdrop.requestCaptureNow(false);
+                    }
                 }
             });
         }
@@ -9641,40 +10192,13 @@ public class MainActivity extends Activity {
         }
         syncDrawerSearchCapsuleMode(false);
 
-        gvApps.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                if (!isGestureTapEligible()) return;
-                AppInfo app = appAdapter.getItem(position);
-                if (app != null) {
-                    View iconView = view != null ? view.findViewById(R.id.iv_app_icon) : null;
-                    launchApp(app, iconView != null ? iconView : view);
-                }
-            }
-        });
-
-        gvApps.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
-            @Override
-            public boolean onItemLongClick(AdapterView<?> parent, final View view, int position, long id) {
-                if (!canStartGestureDragHold()) return false;
-                final AppInfo app = appAdapter.getItem(position);
-                if (app == null) return false;
-                scheduleDeferredDragHold(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (drawerController != null && drawerController.isVisibleOrAnimating() && !drawerController.isDragging()) {
-                            startDragFromDrawer(view, app);
-                        }
-                    }
-                }, LONG_PRESS_DRAWER_HOLD_MS);
-                return true;
-            }
-        });
-
         etDrawerSearch.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 boolean expanded = hasFocus || (etDrawerSearch != null && etDrawerSearch.length() > 0);
+                if (expanded && drawerSearchCondenseController != null) {
+                    drawerSearchCondenseController.setCondensed(false);
+                }
                 animateDrawerSearchBarExpand(expanded);
             }
         });
@@ -9825,8 +10349,8 @@ public class MainActivity extends Activity {
             if (svDrawerSearchResults != null) {
                 svDrawerSearchResults.setVisibility(View.GONE);
             }
-            if (gvApps != null) {
-                gvApps.setVisibility(View.VISIBLE);
+            if (lvApps != null) {
+                lvApps.setVisibility(View.VISIBLE);
             }
             if (drawerScrollbar != null) {
                 drawerScrollbar.setVisibility(LawnchairPrefsHelper.isDrawerShowScrollbar(this) ? View.VISIBLE : View.GONE);
@@ -9841,21 +10365,42 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (gvApps != null) gvApps.setVisibility(View.GONE);
-        if (llDrawerHeaderOverlay != null) llDrawerHeaderOverlay.setVisibility(View.GONE);
+        if (lvApps != null) lvApps.setVisibility(View.GONE);
         if (drawerScrollbar != null) drawerScrollbar.setVisibility(View.GONE);
         if (svDrawerSearchResults != null) {
             svDrawerSearchResults.setVisibility(View.VISIBLE);
             svDrawerSearchResults.scrollTo(0, 0);
         }
 
-        final List<AppInfo> matches = AppAdapter.rankMatches(appList, trimmed);
+        final List<AppInfo> matches = computeDrawerSearchAppMatches(trimmed);
         if (appAdapter != null) {
             appAdapter.filterSync(trimmed);
         }
         updateDrawerTypeaheadHint(raw, matches);
         renderDrawerSearchResults(trimmed, matches, Collections.<String>emptyList());
         scheduleLiveWebSuggestions(trimmed, seq, matches);
+    }
+
+    private List<AppInfo> computeDrawerSearchAppMatches(String query) {
+        List<AppInfo> primaryMatches = AppAdapter.rankMatches(appList, query);
+        if (!isPrivateVaultUnlocked || privateAppsList.isEmpty()) {
+            return primaryMatches;
+        }
+        List<AppInfo> privMatches = AppAdapter.rankMatches(privateAppsList, query);
+        if (privMatches.isEmpty()) {
+            return primaryMatches;
+        }
+        List<AppInfo> merged = new ArrayList<>(primaryMatches);
+        Set<String> seen = new HashSet<>();
+        for (AppInfo a : merged) {
+            if (a != null) seen.add(a.packageName + "/" + a.activityName);
+        }
+        for (AppInfo p : privMatches) {
+            if (p != null && seen.add(p.packageName + "/" + p.activityName)) {
+                merged.add(p);
+            }
+        }
+        return merged;
     }
 
     private void updateDrawerTypeaheadHint(String rawInput, List<AppInfo> matches) {
@@ -9976,7 +10521,53 @@ public class MainActivity extends Activity {
         int primaryText = LauncherTheme.textPrimary(isNight);
         int secondaryIcon = LauncherTheme.iconSecondary(isNight);
 
-        // 0. Inline Quick Command (Timer / Alarm / Flashlight / Focus Mode)
+        // 0. Private space search shortcut ("private" / "private space")
+        String qLower = query.trim().toLowerCase(Locale.getDefault());
+        if ("private space".contains(qLower) || qLower.contains("private")) {
+            LinearLayout privRow = new LinearLayout(this);
+            privRow.setOrientation(LinearLayout.HORIZONTAL);
+            privRow.setGravity(Gravity.CENTER_VERTICAL);
+            int cardBg = isNight ? 0xFF1F2229 : 0xFFE9EDF5;
+            privRow.setBackground(LauncherTheme.makeRoundedRectDrawable(cardBg, Color.TRANSPARENT, 20f * density, 0f));
+            privRow.setPadding(Math.round(16 * density), Math.round(12 * density), Math.round(16 * density), Math.round(12 * density));
+            LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            prLp.bottomMargin = Math.round(10 * density);
+            privRow.setLayoutParams(prLp);
+
+            ImageView lockIv = new ImageView(this);
+            int lSz = Math.round(20 * density);
+            LinearLayout.LayoutParams liLp = new LinearLayout.LayoutParams(lSz, lSz);
+            liLp.setMarginEnd(Math.round(12 * density));
+            lockIv.setLayoutParams(liLp);
+            lockIv.setImageResource(R.drawable.ic_lock);
+            lockIv.setColorFilter(LauncherTheme.accentPrimary(this, isNight));
+            privRow.addView(lockIv);
+
+            TextView privTv = new TextView(this);
+            privTv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            privTv.setText(isPrivateVaultUnlocked ? "View Private space" : "Unlock Private space");
+            privTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            privTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            privTv.setTextColor(primaryText);
+            privRow.addView(privTv);
+
+            privRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (etDrawerSearch != null) etDrawerSearch.setText("");
+                    hideKeyboard(etDrawerSearch);
+                    if (!isPrivateVaultUnlocked) {
+                        unlockPrivateSpaceFlow();
+                    } else if (lvApps != null) {
+                        lvApps.smoothScrollToPosition(Math.max(0, lvApps.getCount() - 1));
+                    }
+                }
+            });
+            llDrawerSearchResultsContent.addView(privRow);
+        }
+
+        // 0b. Inline Quick Command (Timer / Alarm / Flashlight / Focus Mode)
         UniversalSearchEngine.QuickCommand quickCmd = UniversalSearchEngine.evaluateQuickCommand(query);
         if (quickCmd != null) {
             llDrawerSearchResultsContent.addView(createQuickCommandRow(quickCmd, isNight, density, primaryText));
@@ -9996,13 +10587,17 @@ public class MainActivity extends Activity {
                 llDrawerSearchResultsContent.addView(
                         createSearchMatchedAppsRow(matches, start, end, start == 0, isNight, density, primaryText));
             }
-            AppInfo topMatch = matches.get(0);
-            List<AppShortcutHelper.ShortcutEntry> topShortcuts = AppShortcutHelper.loadAppShortcuts(
-                    this, topMatch.packageName, topMatch.userHandle, 3);
-            if (!topShortcuts.isEmpty()) {
-                for (AppShortcutHelper.ShortcutEntry sc : topShortcuts) {
-                    llDrawerSearchResultsContent.addView(
-                            createInlineSearchShortcutRow(sc, isNight, density, primaryText));
+            if (LawnchairPrefsHelper.isSearchShowShortcuts(this)) {
+                AppInfo topMatch = matches.get(0);
+                if (!isAppLockedByPolicy(topMatch.packageName, topMatch.activityName)) {
+                    List<AppShortcutHelper.ShortcutEntry> topShortcuts = AppShortcutHelper.loadAppShortcuts(
+                            this, topMatch.packageName, topMatch.userHandle, 3);
+                    if (!topShortcuts.isEmpty()) {
+                        for (AppShortcutHelper.ShortcutEntry sc : topShortcuts) {
+                            llDrawerSearchResultsContent.addView(
+                                    createInlineSearchShortcutRow(sc, isNight, density, primaryText));
+                        }
+                    }
                 }
             }
             View appSpacer = new View(this);
@@ -10012,23 +10607,25 @@ public class MainActivity extends Activity {
         }
 
         // 3. System Settings Quick Jumps
-        List<UniversalSearchEngine.SettingShortcut> settingMatches = UniversalSearchEngine.findMatchingSettings(query, 3);
-        if (!settingMatches.isEmpty()) {
-            llDrawerSearchResultsContent.addView(
-                    createSearchSectionHeader("Settings", density, primaryText, secondaryIcon, new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
-                        }
-                    }));
-            for (UniversalSearchEngine.SettingShortcut st : settingMatches) {
+        if (LawnchairPrefsHelper.isSearchShowSettingsResults(this)) {
+            List<UniversalSearchEngine.SettingShortcut> settingMatches = UniversalSearchEngine.findMatchingSettings(query, 3);
+            if (!settingMatches.isEmpty()) {
                 llDrawerSearchResultsContent.addView(
-                        createSettingJumpRow(st, isNight, density, primaryText));
+                        createSearchSectionHeader("Settings", density, primaryText, secondaryIcon, new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
+                            }
+                        }));
+                for (UniversalSearchEngine.SettingShortcut st : settingMatches) {
+                    llDrawerSearchResultsContent.addView(
+                            createSettingJumpRow(st, isNight, density, primaryText));
+                }
+                View sSpacer = new View(this);
+                sSpacer.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.round(10f * density)));
+                llDrawerSearchResultsContent.addView(sSpacer);
             }
-            View sSpacer = new View(this);
-            sSpacer.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(10f * density)));
-            llDrawerSearchResultsContent.addView(sSpacer);
         }
 
         // 4. Device Contacts Search (when enabled & permitted)
@@ -10073,20 +10670,22 @@ public class MainActivity extends Activity {
             }
         }
 
-        View storeSpacer = new View(this);
-        storeSpacer.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(12f * density)));
-        llDrawerSearchResultsContent.addView(storeSpacer);
+        if (LawnchairPrefsHelper.isSearchShowPlayStore(this)) {
+            View storeSpacer = new View(this);
+            storeSpacer.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(12f * density)));
+            llDrawerSearchResultsContent.addView(storeSpacer);
 
-        llDrawerSearchResultsContent.addView(
-                createSearchSectionHeader("Play Store", density, primaryText, secondaryIcon, new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        openPlayStoreSearch(query);
-                    }
-                }));
-        llDrawerSearchResultsContent.addView(
-                createPlayStoreSearchRow(query, isNight, density, primaryText, secondaryIcon));
+            llDrawerSearchResultsContent.addView(
+                    createSearchSectionHeader("Play Store", density, primaryText, secondaryIcon, new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            openPlayStoreSearch(query);
+                        }
+                    }));
+            llDrawerSearchResultsContent.addView(
+                    createPlayStoreSearchRow(query, isNight, density, primaryText, secondaryIcon));
+        }
     }
 
     private LinearLayout createSearchMatchedAppsRow(
@@ -10176,12 +10775,14 @@ public class MainActivity extends Activity {
         }
         if (tv != null) {
             tv.setText(app.label);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            tv.setTypeface(LauncherTheme.resolveSystemTypeface(this, false, false, false));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * LawnchairPrefsHelper.getLabelScale(this));
             tv.setTextColor(primaryText);
+            LauncherTheme.applyAdaptiveLabelContrast(this, tv, LauncherTheme.isLiquidGlass(this), isNight);
             tv.setSingleLine(true);
             tv.setEllipsize(TextUtils.TruncateAt.END);
         }
+        LauncherTheme.syncAppLockBadge(this, flIcon, app.packageName, app.activityName);
         slotView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -10265,8 +10866,15 @@ public class MainActivity extends Activity {
 
         float topR = (index == 0) ? 20f * density : 6f * density;
         float botR = (index == totalCount - 1) ? 20f * density : 6f * density;
-        int cardFill = isNight ? 0x22FFFFFF : 0xCCFFFFFF;
-        row.setBackground(LauncherTheme.makeSegmentedRowDrawable(cardFill, Color.TRANSPARENT, topR, botR, 0));
+        if (LauncherTheme.isLiquidGlassIos(this)) {
+            row.setBackground(LauncherTheme.makeLiquidGlassIosDrawable(isNight, topR, botR, 1.3f * density, false));
+        } else if (LauncherTheme.isLiquidGlass(this)) {
+            row.setBackground(LauncherTheme.makeLiquidGlassDrawable(this, isNight, topR, botR, 0.9f * density, false));
+            LiquidGlassEngine.attachTouchSpecular(row);
+        } else {
+            int cardFill = isNight ? 0x22FFFFFF : 0xCCFFFFFF;
+            row.setBackground(LauncherTheme.makeSegmentedRowDrawable(cardFill, Color.TRANSPARENT, topR, botR, 0));
+        }
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(new View.OnClickListener() {
@@ -10342,9 +10950,13 @@ public class MainActivity extends Activity {
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.round(52f * density)));
         row.setPadding(Math.round(14f * density), 0, Math.round(14f * density), 0);
-        int cardFill = isNight ? 0x22FFFFFF : 0xCCFFFFFF;
-        row.setBackground(LauncherTheme.makeSegmentedRowDrawable(
-                cardFill, Color.TRANSPARENT, 20f * density, 20f * density, 0));
+        if (LauncherTheme.isLiquidGlass(this)) {
+            row.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 20f));
+        } else {
+            int cardFill = isNight ? 0x22FFFFFF : 0xCCFFFFFF;
+            row.setBackground(LauncherTheme.makeSegmentedRowDrawable(
+                    cardFill, Color.TRANSPARENT, 20f * density, 20f * density, 0));
+        }
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(new View.OnClickListener() {
@@ -10401,31 +11013,7 @@ public class MainActivity extends Activity {
     }
 
     private void syncDrawerHeaderScroll() {
-        if (llDrawerHeaderOverlay == null || gvApps == null) return;
-        boolean hasQuery = (etDrawerSearch != null && etDrawerSearch.length() > 0);
-        if (hasQuery || !hasDrawerHeaderContent()) {
-            llDrawerHeaderOverlay.setVisibility(View.GONE);
-            return;
-        }
-        if (llDrawerHeaderOverlay.getVisibility() != View.VISIBLE) {
-            llDrawerHeaderOverlay.setVisibility(View.VISIBLE);
-        }
-        int headerH = drawerHeaderHeightPx > 0 ? drawerHeaderHeightPx : llDrawerHeaderOverlay.getHeight();
-        if (headerH <= 0) return;
-
-        float transY;
-        if (gvApps.getChildCount() == 0) {
-            transY = 0f;
-        } else if (gvApps.getFirstVisiblePosition() == 0) {
-            View first = gvApps.getChildAt(0);
-            int topPad = gvApps.getPaddingTop();
-            transY = Math.max(-headerH, Math.min(0f, (float) (first.getTop() - topPad)));
-        } else {
-            transY = -headerH;
-        }
-        llDrawerHeaderOverlay.setTranslationY(transY);
-        float fadeDist = Math.max(1f, headerH * 0.78f);
-        llDrawerHeaderOverlay.setAlpha(Math.max(0f, Math.min(1f, 1f + (transY / fadeDist))));
+        updateDrawerGridPadding();
     }
 
     private void recordAppLaunchForPredictions(String packageName) {
@@ -10454,34 +11042,38 @@ public class MainActivity extends Activity {
 
         if (!LawnchairPrefsHelper.isDrawerShowSuggestions(this)) {
             if (tvDrawerPredictionsHeader != null) tvDrawerPredictionsHeader.setVisibility(View.GONE);
+            if (vDrawerPredictionsDivider != null) vDrawerPredictionsDivider.setVisibility(View.GONE);
             llDrawerPredictions.setVisibility(View.GONE);
             measureAndUpdateDrawerHeaderHeight();
             return;
         }
         llDrawerPredictions.setVisibility(View.VISIBLE);
 
-        List<AppInfo> tabSource;
-        if (activeDrawerTab == ProfileHelper.TAB_WORK) {
-            tabSource = workAppsList;
-        } else if (activeDrawerTab == ProfileHelper.TAB_PRIVATE && isPrivateVaultUnlocked) {
-            tabSource = privateAppsList;
-        } else {
-            tabSource = !personalAppsList.isEmpty() ? personalAppsList : appList;
-        }
+        List<AppInfo> tabSource = (activeDrawerTab == ProfileHelper.TAB_WORK)
+                ? workAppsList
+                : (!personalAppsList.isEmpty() ? personalAppsList : appList);
         List<AppInfo> candidates = (tabSource != null && !tabSource.isEmpty())
                 ? computeTopApps(4, tabSource)
                 : Collections.<AppInfo>emptyList();
 
         boolean isNight = LauncherTheme.isNightMode(this);
+        boolean showSectionHdrs = LawnchairPrefsHelper.isDrawerShowSectionHeaders(this);
         if (tvDrawerPredictionsHeader != null) {
-            tvDrawerPredictionsHeader.setVisibility(candidates.isEmpty() ? View.GONE : View.VISIBLE);
+            tvDrawerPredictionsHeader.setVisibility((!candidates.isEmpty() && showSectionHdrs) ? View.VISIBLE : View.GONE);
             tvDrawerPredictionsHeader.setTextColor(LauncherTheme.textSecondary(isNight));
+        }
+        if (vDrawerPredictionsDivider != null) {
+            boolean catsActive = isDrawerCategoriesEnabled() && activeDrawerTab == ProfileHelper.TAB_PERSONAL;
+            vDrawerPredictionsDivider.setVisibility((!candidates.isEmpty() && !catsActive) ? View.VISIBLE : View.GONE);
+            vDrawerPredictionsDivider.setBackgroundColor(isNight ? 0x16FFFFFF : 0x0E000000);
         }
 
         if (!candidates.isEmpty()) {
             boolean showDots = isNotificationDotsEnabled();
             float density = getResources().getDisplayMetrics().density;
-            int iconPx = Math.round(60f * density);
+            int cols = LawnchairPrefsHelper.getDrawerColumns(this);
+            int baseDp = cols <= 3 ? 66 : (cols == 4 ? 60 : 54);
+            int iconPx = Math.round(baseDp * LawnchairPrefsHelper.getDrawerIconScale(this) * density);
             int padPx = Math.round(4f * density);
             int primaryText = LauncherTheme.textPrimary(isNight);
             LayoutInflater inflater = LayoutInflater.from(this);
@@ -10544,25 +11136,150 @@ public class MainActivity extends Activity {
         proceedAfterDistractionCheck(app, sourceView);
     }
 
-    private void proceedAfterDistractionCheck(final AppInfo app, final View sourceView) {
-        if (IconPackHelper.isAppLocked(this, app.packageName, app.activityName)) {
+    private boolean isAppLockedByPolicy(String packageName, String activityName) {
+        if (packageName == null || packageName.isEmpty() || getPackageName().equals(packageName)) {
+            return false;
+        }
+        boolean explicitLock = IconPackHelper.isAppLocked(this, packageName, activityName);
+        boolean vaultLocked = !isPrivateVaultUnlocked
+                && ProfileHelper.getVaultHiddenPackages(this).contains(packageName);
+        if (!explicitLock && !vaultLocked) {
+            return false;
+        }
+        if (explicitLock && !vaultLocked
+                && LawnchairPrefsHelper.getAppLockRelockMode(this) == LawnchairPrefsHelper.APP_LOCK_RELOCK_SCREEN_OFF
+                && sessionUnlockedAppPackages.contains(packageName)) {
+            return false;
+        }
+        return true;
+    }
+
+    private void runWithSecurityConfirmation(
+            String title,
+            String subtitle,
+            final Runnable onAuthorized,
+            final Runnable onDenied) {
+        if (onAuthorized == null) return;
+        if (ProfileHelper.hasAnySecurityConfigured(this)) {
+            final Runnable wrapped = new Runnable() {
+                @Override
+                public void run() {
+                    pendingAppLockSuccessCallback = null;
+                    onAuthorized.run();
+                }
+            };
+            final Runnable wrappedCancel = new Runnable() {
+                @Override
+                public void run() {
+                    pendingAppLockSuccessCallback = null;
+                    if (onDenied != null) onDenied.run();
+                }
+            };
+            pendingAppLockSuccessCallback = wrapped;
             ProfileHelper.authenticateBiometricOrCredential(
+                    this, title, subtitle, REQUEST_APP_LOCK_AUTH, wrapped, wrappedCancel);
+        } else {
+            ProfileHelper.showCreateCustomPinDialog(
                     this,
-                    "Unlock " + app.label,
-                    "Confirm biometric or screen lock to open",
+                    "Set Launcher PIN",
+                    "Create a 4–8 digit Launcher PIN to protect locked apps and Private space.",
+                    onAuthorized,
+                    onDenied);
+        }
+    }
+
+    private void guardLockedPackageAction(
+            final String packageName,
+            final String activityName,
+            String appLabel,
+            final Runnable onUnlocked) {
+        if (onUnlocked == null) return;
+        if (!isAppLockedByPolicy(packageName, activityName)) {
+            onUnlocked.run();
+            return;
+        }
+        String label = !TextUtils.isEmpty(appLabel) ? appLabel : "app";
+        final Runnable wrappedSuccess = new Runnable() {
+            @Override
+            public void run() {
+                pendingAppLockSuccessCallback = null;
+                if (packageName != null && !packageName.isEmpty()) {
+                    sessionUnlockedAppPackages.add(packageName);
+                }
+                onUnlocked.run();
+            }
+        };
+        pendingAppLockSuccessCallback = wrappedSuccess;
+        if (!ProfileHelper.hasAnySecurityConfigured(this)) {
+            ProfileHelper.showCreateCustomPinDialog(
+                    this,
+                    "Set Launcher PIN",
+                    "Set a 4–8 digit PIN to protect " + label + " before unlocking.",
+                    wrappedSuccess,
                     new Runnable() {
                         @Override
                         public void run() {
-                            performActualAppLaunch(app, sourceView);
+                            pendingAppLockSuccessCallback = null;
                         }
-                    },
-                    null);
+                    });
             return;
         }
-        performActualAppLaunch(app, sourceView);
+        ProfileHelper.authenticateBiometricOrCredential(
+                this,
+                "Unlock " + label,
+                "Confirm biometric, screen lock, or Launcher PIN to open",
+                REQUEST_APP_LOCK_AUTH,
+                wrappedSuccess,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        pendingAppLockSuccessCallback = null;
+                    }
+                });
+    }
+
+    private void launchShortcutGuarded(
+            final String packageName,
+            final String shortcutId,
+            final UserHandle userHandle,
+            final View anchor,
+            final String unavailableMsg) {
+        String label = packageName;
+        if (packageName != null) {
+            for (AppInfo a : allLoadedApps) {
+                if (a != null && packageName.equals(a.packageName)) {
+                    label = a.label;
+                    break;
+                }
+            }
+        }
+        guardLockedPackageAction(packageName, "", label, new Runnable() {
+            @Override
+            public void run() {
+                if (!AppShortcutHelper.launchShortcut(MainActivity.this, packageName, shortcutId, userHandle, anchor)) {
+                    Toast.makeText(MainActivity.this,
+                            !TextUtils.isEmpty(unavailableMsg) ? unavailableMsg : "Shortcut unavailable",
+                            Toast.LENGTH_SHORT).show();
+                } else if (packageName != null && !packageName.isEmpty()) {
+                    recordAppLaunchForPredictions(packageName);
+                }
+            }
+        });
+    }
+
+    private void proceedAfterDistractionCheck(final AppInfo app, final View sourceView) {
+        guardLockedPackageAction(app.packageName, app.activityName, app.label, new Runnable() {
+            @Override
+            public void run() {
+                performActualAppLaunch(app, sourceView);
+            }
+        });
     }
 
     private void performActualAppLaunch(final AppInfo app, final View sourceView) {
+        final boolean fromDrawer = (drawerController != null && drawerController.isVisibleOrAnimating());
+        pendingDrawerCollapseOnStop = fromDrawer;
+
         // Work / Private profile apps must launch through LauncherApps.startMainActivity for cross-profile isolation
         if (app.userHandle != null && !ProfileHelper.isPrimaryProfile(app.userHandle)) {
             try {
@@ -10584,9 +11301,6 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
         intent.setComponent(new ComponentName(app.packageName, app.activityName));
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-
-        final boolean fromDrawer = (drawerController != null && drawerController.isVisibleOrAnimating());
-        pendingDrawerCollapseOnStop = fromDrawer;
 
         Long prevLaunchTime = recentlyLaunchedPackages.get(app.packageName);
         final boolean isWarmLaunch = (prevLaunchTime != null && (SystemClock.uptimeMillis() - prevLaunchTime) < WARM_LAUNCH_WINDOW_MS);
@@ -10647,6 +11361,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void registerSafeBroadcastReceiver(BroadcastReceiver receiver, IntentFilter filter, boolean exported) {
+        if (receiver == null || filter == null) return;
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                // Context.RECEIVER_EXPORTED = 2, Context.RECEIVER_NOT_EXPORTED = 4 (compileSdk 30)
+                Method regMethod = Context.class.getMethod(
+                        "registerReceiver", BroadcastReceiver.class, IntentFilter.class, int.class);
+                regMethod.invoke(this, receiver, filter, exported ? 2 : 4);
+                return;
+            } catch (Throwable ignored) {}
+        }
+        registerReceiver(receiver, filter);
+    }
+
     private void registerPackageListeners() {
         if (!isPackageReceiverRegistered) {
             try {
@@ -10657,13 +11385,7 @@ public class MainActivity extends Activity {
                 filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
                 filter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
                 filter.addDataScheme("package");
-                if (Build.VERSION.SDK_INT >= 33) {
-                    // Context.RECEIVER_EXPORTED = 2 (compiled against API 30 jar)
-                    Method regMethod = Context.class.getMethod("registerReceiver", BroadcastReceiver.class, IntentFilter.class, int.class);
-                    regMethod.invoke(this, packageChangeReceiver, filter, 2);
-                } else {
-                    registerReceiver(packageChangeReceiver, filter);
-                }
+                registerSafeBroadcastReceiver(packageChangeReceiver, filter, true);
                 isPackageReceiverRegistered = true;
             } catch (Throwable t) {
                 try {
@@ -10677,6 +11399,26 @@ public class MainActivity extends Activity {
                     isPackageReceiverRegistered = true;
                 } catch (Throwable ignored) {}
             }
+        }
+
+        if (!isProfileStateReceiverRegistered) {
+            try {
+                profileStateReceiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, Intent intent) {
+                        syncPrivateProfileStateWithSystem(true);
+                        scheduleInstalledAppsRefresh(false, 120L);
+                    }
+                };
+                IntentFilter pf = new IntentFilter();
+                pf.addAction("android.intent.action.PROFILE_AVAILABLE");
+                pf.addAction("android.intent.action.PROFILE_UNAVAILABLE");
+                pf.addAction("android.intent.action.MANAGED_PROFILE_AVAILABLE");
+                pf.addAction("android.intent.action.MANAGED_PROFILE_UNAVAILABLE");
+                pf.addAction("android.intent.action.MANAGED_PROFILE_UNLOCKED");
+                registerSafeBroadcastReceiver(profileStateReceiver, pf, true);
+                isProfileStateReceiverRegistered = true;
+            } catch (Throwable ignored) {}
         }
 
         if (launcherAppsCallback == null) {
@@ -10739,6 +11481,16 @@ public class MainActivity extends Activity {
         if (pendingAppRefreshRunnable != null) {
             mainHandler.removeCallbacks(pendingAppRefreshRunnable);
             pendingAppRefreshRunnable = null;
+        }
+        if (privateUnlockPollRunnable != null) {
+            mainHandler.removeCallbacks(privateUnlockPollRunnable);
+            privateUnlockPollRunnable = null;
+        }
+        if (isProfileStateReceiverRegistered && profileStateReceiver != null) {
+            try {
+                unregisterReceiver(profileStateReceiver);
+            } catch (Throwable ignored) {}
+            isProfileStateReceiverRegistered = false;
         }
         if (isPackageReceiverRegistered) {
             try {
@@ -10915,7 +11667,8 @@ public class MainActivity extends Activity {
                         String ovSig = ov != null ? (ov.customIconPack + ":" + ov.customIconDrawable + ":" + ov.customLabel) : "";
 
                         String cacheKey = c.pkg + "/" + c.act + "|" + c.userSerial + "|" + c.sourceDir + "|" + label
-                                + "|" + shapeMode + "|" + isNightNow + "|" + buildThemedNow + "|" + c.isSuspended + "|" + activePackPkg + "|" + ovSig;
+                                + "|" + shapeMode + "|" + LawnchairPrefsHelper.getIconCornerRoundnessPct(MainActivity.this)
+                                + "|" + isNightNow + "|" + buildThemedNow + "|" + c.isSuspended + "|" + activePackPkg + "|" + ovSig;
                         AppInfo cached = appInfoCache.get(cacheKey);
                         if (cached != null) {
                             apps.add(cached);
@@ -10992,17 +11745,52 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static AppInfo findFreshReconcileApp(
+            AppInfo oldApp,
+            Map<String, AppInfo> byUserComp,
+            Map<String, AppInfo> byPersonalComp,
+            Map<String, AppInfo> byPersonalPkg,
+            Map<String, AppInfo> byAnyComp,
+            Map<String, AppInfo> byAnyPkg) {
+        if (oldApp == null) return null;
+        String compKey = oldApp.packageName + "/" + oldApp.activityName;
+        AppInfo exactUser = byUserComp.get(compKey + "|" + oldApp.userSerial);
+        if (exactUser != null) return exactUser;
+        if (!oldApp.isWorkProfile && !oldApp.isPrivateProfile) {
+            AppInfo pComp = byPersonalComp.get(compKey);
+            if (pComp != null) return pComp;
+            AppInfo pPkg = byPersonalPkg.get(oldApp.packageName);
+            if (pPkg != null) return pPkg;
+            return null;
+        }
+        AppInfo aComp = byAnyComp.get(compKey);
+        return (aComp != null) ? aComp : byAnyPkg.get(oldApp.packageName);
+    }
+
     private void reconcileWorkspaceWithApps(List<AppInfo> freshApps) {
         if (isDragActive || isWindowModeActive) {
             scheduleInstalledAppsRefresh(false, 400L);
             return;
         }
-        Map<String, AppInfo> byComp = new HashMap<>(freshApps.size());
-        Map<String, AppInfo> byPkg = new HashMap<>(freshApps.size());
+        Map<String, AppInfo> byUserComp = new HashMap<>(freshApps.size());
+        Map<String, AppInfo> byPersonalComp = new HashMap<>(freshApps.size());
+        Map<String, AppInfo> byPersonalPkg = new HashMap<>(freshApps.size());
+        Map<String, AppInfo> byAnyComp = new HashMap<>(freshApps.size());
+        Map<String, AppInfo> byAnyPkg = new HashMap<>(freshApps.size());
         for (AppInfo a : freshApps) {
-            byComp.put(a.packageName + "/" + a.activityName, a);
-            if (!byPkg.containsKey(a.packageName)) {
-                byPkg.put(a.packageName, a);
+            String compKey = a.packageName + "/" + a.activityName;
+            byUserComp.put(compKey + "|" + a.userSerial, a);
+            if (!a.isWorkProfile && !a.isPrivateProfile) {
+                byPersonalComp.put(compKey, a);
+                if (!byPersonalPkg.containsKey(a.packageName)) {
+                    byPersonalPkg.put(a.packageName, a);
+                }
+            }
+            if (!byAnyComp.containsKey(compKey)) {
+                byAnyComp.put(compKey, a);
+            }
+            if (!byAnyPkg.containsKey(a.packageName)) {
+                byAnyPkg.put(a.packageName, a);
             }
         }
 
@@ -11016,8 +11804,7 @@ public class MainActivity extends Activity {
                 LauncherItem item = page.get(i);
                 if (item == null) continue;
                 if (item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
-                    AppInfo fresh = byComp.get(item.appInfo.packageName + "/" + item.appInfo.activityName);
-                    if (fresh == null) fresh = byPkg.get(item.appInfo.packageName);
+                    AppInfo fresh = findFreshReconcileApp(item.appInfo, byUserComp, byPersonalComp, byPersonalPkg, byAnyComp, byAnyPkg);
                     if (fresh != null) {
                         page.set(i, new LauncherItem(fresh));
                     } else if (!isPackageStillInstalled(pm, item.appInfo.packageName)) {
@@ -11028,8 +11815,7 @@ public class MainActivity extends Activity {
                     for (int aIdx = item.folderInfo.apps.size() - 1; aIdx >= 0; aIdx--) {
                         AppInfo sub = item.folderInfo.apps.get(aIdx);
                         if (sub == null) continue;
-                        AppInfo fresh = byComp.get(sub.packageName + "/" + sub.activityName);
-                        if (fresh == null) fresh = byPkg.get(sub.packageName);
+                        AppInfo fresh = findFreshReconcileApp(sub, byUserComp, byPersonalComp, byPersonalPkg, byAnyComp, byAnyPkg);
                         if (fresh != null) {
                             item.folderInfo.apps.set(aIdx, fresh);
                         } else if (!isPackageStillInstalled(pm, sub.packageName)) {
@@ -11058,8 +11844,7 @@ public class MainActivity extends Activity {
         for (int d = 0; d < dockApps.size(); d++) {
             AppInfo dApp = dockApps.get(d);
             if (dApp == null) continue;
-            AppInfo fresh = byComp.get(dApp.packageName + "/" + dApp.activityName);
-            if (fresh == null) fresh = byPkg.get(dApp.packageName);
+            AppInfo fresh = findFreshReconcileApp(dApp, byUserComp, byPersonalComp, byPersonalPkg, byAnyComp, byAnyPkg);
             if (fresh != null) {
                 dockApps.set(d, fresh);
             } else if (!isPackageStillInstalled(pm, dApp.packageName)) {
@@ -11249,7 +12034,7 @@ public class MainActivity extends Activity {
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) {
             boolean wasAnyOverlay = activeWidgetResizeOverlay != null
                     || isDiscoverFeedOpen
-                    || (customizationPanelOverlay != null && customizationPanelOverlay.getVisibility() == View.VISIBLE)
+                    || isCustomizationPanelShown()
                     || (drawerController != null && drawerController.isVisibleOrAnimating());
             if (activeWidgetResizeOverlay != null) {
                 exitWidgetResizeMode();
@@ -11257,7 +12042,7 @@ public class MainActivity extends Activity {
             if (isDiscoverFeedOpen) {
                 closeDiscoverFeed();
             }
-            if (customizationPanelOverlay != null && customizationPanelOverlay.getVisibility() == View.VISIBLE) {
+            if (isCustomizationPanelShown()) {
                 hideCustomizationPanel();
             }
             if (drawerController != null && drawerController.isVisibleOrAnimating()) {
@@ -11361,7 +12146,7 @@ public class MainActivity extends Activity {
             closeDiscoverFeed();
             return;
         }
-        if (customizationPanelOverlay != null && customizationPanelOverlay.getVisibility() == View.VISIBLE) {
+        if (isCustomizationPanelShown()) {
             hideCustomizationPanel();
             return;
         }
@@ -11379,6 +12164,9 @@ public class MainActivity extends Activity {
         }
         if (currentPage > 0) {
             scrollToPage(0);
+            if (homeScreen != null) {
+                UiMotion.animateReturnOvershoot(homeScreen);
+            }
         }
     }
 
@@ -11388,6 +12176,7 @@ public class MainActivity extends Activity {
     }
 
     private void applySystemTheme(Configuration config) {
+        LauncherTheme.invalidateSystemFontCache();
         boolean isNight = LauncherTheme.isNightMode(config);
         LauncherTheme.applyAppDrawerTheme(
                 this,
@@ -11403,9 +12192,55 @@ public class MainActivity extends Activity {
         LauncherTheme.applyHomeFallbackSearchTheme(this, isNight, findViewById(R.id.pixel_search_bar));
         LauncherTheme.applyCustomizationPanelTheme(this, isNight, panelCustomizationCard);
         refreshLongPressGlassBlur();
-        if (btnDrawerGemini != null) btnDrawerGemini.setColorFilter(LauncherTheme.iconSecondary(isNight));
-        if (btnDrawerMic != null) btnDrawerMic.clearColorFilter();
-        if (btnDrawerLens != null) btnDrawerLens.clearColorFilter();
+        boolean isPixelClean = LauncherTheme.getActiveSurfaceStyle(this) == LauncherTheme.SURFACE_PIXEL_CLEAN;
+        if (isPixelClean) {
+            int mono = isNight ? 0xFFE3E3E3 : 0xFF444746;
+            if (btnDrawerGemini != null) btnDrawerGemini.setColorFilter(mono);
+            if (btnDrawerMic != null) btnDrawerMic.setColorFilter(mono);
+            if (btnDrawerLens != null) btnDrawerLens.setColorFilter(mono);
+        } else {
+            if (btnDrawerGemini != null) btnDrawerGemini.setColorFilter(LauncherTheme.iconSecondary(isNight));
+            if (btnDrawerMic != null) btnDrawerMic.clearColorFilter();
+            if (btnDrawerLens != null) btnDrawerLens.clearColorFilter();
+        }
+        if (drawerSearchOverlayHeader != null) {
+            drawerSearchOverlayHeader.setBackground(
+                    LauncherTheme.makeDrawerHeaderScrimDrawable(this, isNight, isDrawerBottomSearchEnabled()));
+        }
+        if (lvApps != null) {
+            int curStyle = LauncherTheme.getActiveSurfaceStyle(this);
+            boolean isPixelBlur = (curStyle == LauncherTheme.SURFACE_LIQUID_GLASS);
+            boolean isIosGlass = (curStyle == LauncherTheme.SURFACE_LIQUID_GLASS_IOS);
+            lvApps.setVerticalFadingEdgeEnabled(isPixelBlur || isIosGlass);
+            if (isPixelBlur) {
+                float density = getResources().getDisplayMetrics().density;
+                lvApps.setFadingEdgeLength(Math.round(118f * density));
+            } else if (isIosGlass) {
+                float density = getResources().getDisplayMetrics().density;
+                lvApps.setFadingEdgeLength(Math.round(14f * density));
+            }
+        }
+        LiquidGlassEngine.ensureWallpaperLoadedAsync(this);
+        if (drawerSearchBar != null && LauncherTheme.isLiquidGlassIos(this) && drawerSearchLiveBackdrop != null) {
+            drawerSearchLiveBackdrop = new LiquidGlassEngine.LiveRegionBackdrop(
+                    drawerSearchBar,
+                    lvApps,
+                    null,
+                    isNight ? 0x1E08121E : 0x1CEAF3FC,
+                    new LiquidGlassEngine.InkPolarityListener() {
+                        @Override
+                        public void onPolarityChanged(boolean isLightBackdrop, float luminance01) {
+                            if (LauncherTheme.isLiquidGlassIos(MainActivity.this) && drawerSearchBar != null) {
+                                LauncherTheme.applyAdaptiveInkPolarity(
+                                        MainActivity.this, drawerSearchBar, isLightBackdrop);
+                            }
+                        }
+                    });
+            bindDrawerSearchLensBackdrop();
+        }
+        if (drawerSearchCondenseController != null) {
+            drawerSearchCondenseController.resetImmediate();
+        }
         if (tvDrawerPredictionsHeader != null) tvDrawerPredictionsHeader.setTextColor(LauncherTheme.textSecondary(isNight));
         if (tvDrawerAllAppsHeader != null) tvDrawerAllAppsHeader.setTextColor(LauncherTheme.textPrimary(isNight));
         if (llDrawerPredictions != null) {
@@ -11419,7 +12254,7 @@ public class MainActivity extends Activity {
         if (svDrawerSearchResults != null
                 && svDrawerSearchResults.getVisibility() == View.VISIBLE
                 && !lastDrawerSearchQuery.isEmpty()) {
-            List<AppInfo> matches = AppAdapter.rankMatches(appList, lastDrawerSearchQuery);
+            List<AppInfo> matches = computeDrawerSearchAppMatches(lastDrawerSearchQuery);
             String raw = etDrawerSearch != null && etDrawerSearch.getText() != null
                     ? etDrawerSearch.getText().toString()
                     : lastDrawerSearchQuery;
@@ -11429,6 +12264,14 @@ public class MainActivity extends Activity {
         if (appAdapter != null) {
             appAdapter.notifyDataSetChanged();
         }
+        if (drawerBackdropScrim != null && drawerBackdropScrim.getVisibility() == View.VISIBLE) {
+            drawerBackdropScrim.setBackgroundColor(LauncherTheme.drawerBackdropScrimColor(this, isNight));
+        }
+        if (vDrawerPredictionsDivider != null) {
+            vDrawerPredictionsDivider.setBackgroundColor(isNight ? 0x16FFFFFF : 0x0E000000);
+        }
+        themePrivateSpaceCard(isNight);
+        LauncherTheme.applySystemFontToViewTree(this, rootLayout);
         if (pixelFeedController != null) {
             pixelFeedController.applyTheme(isNight);
         }
@@ -11481,6 +12324,7 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        LauncherTheme.invalidateSystemFontCache();
         applySystemTheme(newConfig);
         if (pixelFeedController != null) {
             pixelFeedController.applyTheme(LauncherTheme.isNightMode(newConfig));
@@ -11518,7 +12362,7 @@ public class MainActivity extends Activity {
         DisplayRefreshHelper.applyWindowRefreshPreference(this, false);
         applyRefreshAdaptedScrollPhysics();
         if (pendingFolderLaunchPopup != null) {
-            PopupWindow p = pendingFolderLaunchPopup;
+            FloatingGlassPopup p = pendingFolderLaunchPopup;
             pendingFolderLaunchPopup = null;
             try {
                 if (p.isShowing()) p.dismiss();
@@ -11531,6 +12375,7 @@ public class MainActivity extends Activity {
             LauncherTheme.invalidateWallpaperCache();
         }
         applySystemTheme(getResources().getConfiguration());
+        LiquidGlassEngine.startGyroscopeListening(this);
         setupAtAGlance();
         if (liveWeatherController != null) {
             liveWeatherController.refreshIfNeeded(!liveWeatherController.hasData());
@@ -11539,6 +12384,8 @@ public class MainActivity extends Activity {
             rootLayout.requestApplyInsets();
         }
         if (hasLoadedInitialWorkspace) {
+            applyAllHomeSettingsFromPrefs();
+            syncPrivateProfileStateWithSystem(false);
             refreshPredictionsAndDockUi();
             if (isThemedIconsEnabled()) {
                 ensureThemedIconsReadyAsync();
@@ -11558,6 +12405,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        LiquidGlassEngine.stopGyroscopeListening(this);
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         isPrimaryPointerDown = false;
@@ -11566,7 +12419,7 @@ public class MainActivity extends Activity {
             cancelUnmovedDrag();
         }
         if (pendingFolderLaunchPopup != null) {
-            PopupWindow p = pendingFolderLaunchPopup;
+            FloatingGlassPopup p = pendingFolderLaunchPopup;
             pendingFolderLaunchPopup = null;
             try {
                 if (p.isShowing()) p.dismiss();
@@ -11583,7 +12436,7 @@ public class MainActivity extends Activity {
             pixelFeedController.onFeedPaused();
         }
         if (!activeGlassPopups.isEmpty()) {
-            for (PopupWindow p : new ArrayList<>(activeGlassPopups)) {
+            for (FloatingGlassPopup p : new ArrayList<>(activeGlassPopups)) {
                 try {
                     if (p != null && p.isShowing()) p.dismiss();
                 } catch (Exception ignored) {}
@@ -11646,6 +12499,12 @@ public class MainActivity extends Activity {
             try {
                 unregisterReceiver(batteryReceiver);
                 isBatteryReceiverRegistered = false;
+            } catch (Exception ignored) {}
+        }
+        if (isScreenOffLockRegistered && screenOffLockReceiver != null) {
+            try {
+                unregisterReceiver(screenOffLockReceiver);
+                isScreenOffLockRegistered = false;
             } catch (Exception ignored) {}
         }
         if (appWidgetHost != null) {
@@ -11735,7 +12594,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isDrawerCategoriesEnabled() {
-        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_KEY_DRAWER_CATEGORIES, true);
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_KEY_DRAWER_CATEGORIES, false);
     }
 
     private boolean isDrawerBottomSearchEnabled() {
@@ -11909,7 +12768,7 @@ public class MainActivity extends Activity {
             int shortcutsContainerId,
             final AppInfo app,
             final View anchor,
-            final PopupWindow popupWindow) {
+            final FloatingGlassPopup popupWindow) {
         if (popupView == null || app == null) return;
         float density = getResources().getDisplayMetrics().density;
         boolean isNight = LauncherTheme.isNightMode(this);
@@ -11968,13 +12827,18 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         popupWindow.dismiss();
-                        if (summary.contentIntent != null) {
-                            try {
-                                summary.contentIntent.send();
-                                return;
-                            } catch (Throwable ignored) {}
-                        }
-                        launchApp(app, anchor);
+                        guardLockedPackageAction(app.packageName, app.activityName, app.label, new Runnable() {
+                            @Override
+                            public void run() {
+                                if (summary.contentIntent != null) {
+                                    try {
+                                        summary.contentIntent.send();
+                                        return;
+                                    } catch (Throwable ignored) {}
+                                }
+                                launchApp(app, anchor);
+                            }
+                        });
                     }
                 });
             } else {
@@ -12019,11 +12883,13 @@ public class MainActivity extends Activity {
                     row.addView(tvSc);
 
                     ImageView btnPin = new ImageView(this);
-                    int pPx = Math.round(26 * density);
+                    int pPx = Math.round(28 * density);
                     btnPin.setLayoutParams(new LinearLayout.LayoutParams(pPx, pPx));
-                    btnPin.setPadding(Math.round(5 * density), Math.round(5 * density), Math.round(5 * density), Math.round(5 * density));
-                    btnPin.setImageResource(R.drawable.ic_pin);
-                    btnPin.setColorFilter(LauncherTheme.iconSecondary(isNight));
+                    btnPin.setPadding(Math.round(6 * density), Math.round(6 * density), Math.round(6 * density), Math.round(6 * density));
+                    btnPin.setImageResource(R.drawable.ic_add);
+                    btnPin.setColorFilter(LauncherTheme.textPrimary(isNight));
+                    btnPin.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                            isNight ? 0x26FFFFFF : 0x12000000, Color.TRANSPARENT, pPx * 0.5f, 0f));
                     btnPin.setContentDescription("Pin shortcut to Home");
                     btnPin.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -12049,11 +12915,8 @@ public class MainActivity extends Activity {
                         @Override
                         public void onClick(View v) {
                             popupWindow.dismiss();
-                            if (!AppShortcutHelper.launchShortcut(MainActivity.this, entry.packageName, entry.id, entry.userHandle, anchor)) {
-                                Toast.makeText(MainActivity.this, "Could not open shortcut", Toast.LENGTH_SHORT).show();
-                            } else if (entry.packageName != null && !entry.packageName.isEmpty()) {
-                                recordAppLaunchForPredictions(entry.packageName);
-                            }
+                            launchShortcutGuarded(
+                                    entry.packageName, entry.id, entry.userHandle, anchor, "Could not open shortcut");
                         }
                     });
                     scContainer.addView(row);
@@ -12134,7 +12997,7 @@ public class MainActivity extends Activity {
                 int w = Math.max(1, getScreenWidth());
                 pixelFeedOverlay.setTranslationX(translationX);
                 float frac = Math.max(0f, Math.min(1f, 1f + (translationX / w)));
-                applyDiscoverFeedVisualProgress(frac, w);
+                applyDiscoverFeedVisualProgress(frac, w, true);
             }
 
             @Override
@@ -12237,21 +13100,44 @@ public class MainActivity extends Activity {
         openGoogleApp();
     }
 
-    private void applyDiscoverFeedVisualProgress(float frac, int screenW) {
+    private void setDiscoverHardwareLayers(boolean enabled) {
+        int layer = enabled ? View.LAYER_TYPE_HARDWARE : View.LAYER_TYPE_NONE;
+        if (homeScreen != null && homeScreen.getLayerType() != layer) {
+            homeScreen.setLayerType(layer, null);
+        }
+        if (pixelFeedOverlay != null && pixelFeedOverlay.getLayerType() != layer) {
+            pixelFeedOverlay.setLayerType(layer, null);
+        }
+    }
+
+    private void applyDiscoverFeedVisualProgress(float frac, int screenW, boolean activelyDragging) {
         float clamped = Math.max(0f, Math.min(1f, frac));
         if (pixelFeedOverlay != null) {
-            pixelFeedOverlay.setAlpha(0.65f + 0.35f * clamped);
+            pixelFeedOverlay.setAlpha(1f);
         }
         if (homeScreen != null) {
-            homeScreen.setAlpha(Math.max(0f, 1.0f - clamped * 1.18f));
-            homeScreen.setTranslationX(screenW * 0.14f * clamped);
+            homeScreen.setAlpha(Math.max(0.22f, 1.0f - clamped * 0.68f));
+            homeScreen.setTranslationX(screenW * clamped);
+            float blurDp = activelyDragging
+                    ? (Math.round((26f * clamped) / 2f) * 2f)
+                    : (26f * clamped);
+            UiMotion.setBackdropBlurDp(homeScreen, blurDp);
         }
         if (drawerController == null || !drawerController.isVisibleOrAnimating()) {
             float blurDensity = getResources().getDisplayMetrics().density;
+            int style = LauncherTheme.getActiveSurfaceStyle(MainActivity.this);
+            float mult = Math.max(0.5f, Math.min(1.6f, LawnchairPrefsHelper.getGlassBlurStrengthPct(MainActivity.this) / 100f));
             float targetBlurDp = Build.VERSION.SDK_INT >= 31
-                    ? LauncherTheme.getDrawerBlurRadiusDp(MainActivity.this)
-                    : 28f;
-            UiMotion.setWindowBackgroundBlurRadius(getWindow(), Math.round(targetBlurDp * blurDensity * clamped));
+                    ? (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS ? 48f * mult
+                            : (style == LauncherTheme.SURFACE_LIQUID_GLASS ? 36f * mult : 12f))
+                    : 0f;
+            int blurPx = activelyDragging
+                    ? Math.round((targetBlurDp * blurDensity * clamped) / 4f) * 4
+                    : Math.round(targetBlurDp * blurDensity * clamped);
+            UiMotion.setWindowBackgroundBlurRadius(getWindow(), blurPx);
+            if (pixelFeedOverlay != null && Build.VERSION.SDK_INT < 31) {
+                pixelFeedOverlay.setAlpha(Math.max(0.1f, Math.min(1f, 0.35f + 0.65f * clamped)));
+            }
             boolean visiblyOpen = clamped >= 0.45f;
             if (isDiscoverVisiblyOpenForBars != visiblyOpen) {
                 isDiscoverVisiblyOpenForBars = visiblyOpen;
@@ -12266,40 +13152,58 @@ public class MainActivity extends Activity {
 
     private void updateDiscoverFeedDragProgress(float dragPx) {
         if (pixelFeedOverlay == null) return;
-        if (discoverFeedAnimator != null) {
-            discoverFeedAnimator.cancel();
-            discoverFeedAnimator = null;
+        if (discoverFeedSpring != null) {
+            discoverFeedSpring.cancel();
+            discoverFeedSpring = null;
         }
         int w = getScreenWidth();
+        float clampedPx = Math.max(0f, Math.min(w, dragPx));
+        if (pixelFeedOverlay.getVisibility() == View.VISIBLE
+                && Math.abs(clampedPx - lastDiscoverDragPx) < 0.25f) {
+            return;
+        }
+        lastDiscoverDragPx = clampedPx;
         if (pixelFeedOverlay.getVisibility() != View.VISIBLE) {
             if (pixelFeedController != null) {
                 pixelFeedController.updateData(liveWeatherController, atAGlanceEngine, isGlanceCalendarEnabled(), computeTopApps(4));
-                pixelFeedController.onFeedOpened();
+                pixelFeedController.prepareForPeekDrag();
             }
             pixelFeedOverlay.setVisibility(View.VISIBLE);
         }
-        float frac = Math.max(0f, Math.min(1f, dragPx / Math.max(1f, w)));
+        setDiscoverHardwareLayers(true);
+        float frac = Math.max(0f, Math.min(1f, clampedPx / Math.max(1f, w)));
         pixelFeedOverlay.setTranslationX(-w * (1f - frac));
-        applyDiscoverFeedVisualProgress(frac, w);
+        applyDiscoverFeedVisualProgress(frac, w, true);
     }
 
     private void finishDiscoverFeedDrag(float velocityX, float dragPx) {
+        lastDiscoverDragPx = -1f;
+        if (pixelFeedController != null) {
+            pixelFeedController.setSwipeDragActive(false);
+        }
         int w = getScreenWidth();
         boolean open = (velocityX > 400f) || (dragPx > w * 0.22f && velocityX >= -250f);
-        animateDiscoverFeedTo(open);
+        if (open && LawnchairPrefsHelper.getFeedProviderMode(this) == LawnchairPrefsHelper.FEED_MODE_GOOGLE_APP) {
+            resetDiscoverFeedImmediate();
+            openGoogleDiscoverFeed();
+            return;
+        }
+        animateDiscoverFeedTo(open, velocityX);
     }
 
     private void resetDiscoverFeedImmediate() {
-        if (discoverFeedAnimator != null) {
-            discoverFeedAnimator.cancel();
-            discoverFeedAnimator = null;
+        if (discoverFeedSpring != null) {
+            discoverFeedSpring.cancel();
+            discoverFeedSpring = null;
         }
+        lastDiscoverDragPx = -1f;
+        setDiscoverHardwareLayers(false);
         isDiscoverFeedOpen = false;
         if (pixelFeedOverlay != null) {
             int w = getScreenWidth();
             pixelFeedOverlay.setVisibility(View.GONE);
             pixelFeedOverlay.setTranslationX(-w);
-            applyDiscoverFeedVisualProgress(0f, w);
+            applyDiscoverFeedVisualProgress(0f, w, false);
             if (pixelFeedController != null) {
                 pixelFeedController.onFeedClosed();
             }
@@ -12307,15 +13211,21 @@ public class MainActivity extends Activity {
     }
 
     private void closeDiscoverFeed() {
-        animateDiscoverFeedTo(false);
+        animateDiscoverFeedTo(false, 0f);
     }
 
     private void animateDiscoverFeedTo(final boolean open) {
+        animateDiscoverFeedTo(open, 0f);
+    }
+
+    private void animateDiscoverFeedTo(final boolean open, float velocityX) {
         if (pixelFeedOverlay == null) return;
-        if (discoverFeedAnimator != null) {
-            discoverFeedAnimator.cancel();
-            discoverFeedAnimator = null;
+        if (discoverFeedSpring != null) {
+            discoverFeedSpring.cancel();
+            discoverFeedSpring = null;
         }
+        lastDiscoverDragPx = -1f;
+        setDiscoverHardwareLayers(true);
         final int w = getScreenWidth();
         final float startTx = pixelFeedOverlay.getTranslationX();
         final float targetTx = open ? 0f : -w;
@@ -12323,41 +13233,46 @@ public class MainActivity extends Activity {
         if (open && pixelFeedOverlay.getVisibility() != View.VISIBLE) {
             if (pixelFeedController != null) {
                 pixelFeedController.updateData(liveWeatherController, atAGlanceEngine, isGlanceCalendarEnabled(), computeTopApps(4));
-                pixelFeedController.onFeedOpened();
+                pixelFeedController.prepareForPeekDrag();
             }
             pixelFeedOverlay.setVisibility(View.VISIBLE);
         }
-        final ValueAnimator va = ValueAnimator.ofFloat(startTx, targetTx);
-        discoverFeedAnimator = va;
-        va.setDuration(DisplayRefreshHelper.scaleDurationMs(220L));
-        va.setInterpolator(UiMotion.EMPHASIZED_DECEL);
-        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                float tx = (Float) animation.getAnimatedValue();
-                pixelFeedOverlay.setTranslationX(tx);
-                float frac = Math.max(0f, Math.min(1f, 1f + (tx / Math.max(1f, w))));
-                applyDiscoverFeedVisualProgress(frac, w);
-            }
-        });
-        va.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (discoverFeedAnimator == va) {
-                    discoverFeedAnimator = null;
-                }
-                if (!open) {
-                    pixelFeedOverlay.setVisibility(View.GONE);
-                    applyDiscoverFeedVisualProgress(0f, w);
-                    if (pixelFeedController != null) {
-                        pixelFeedController.onFeedClosed();
+        float clampedVel = Math.max(-7200f, Math.min(7200f, velocityX));
+        final UiMotion.SpringHandle[] holder = new UiMotion.SpringHandle[1];
+        holder[0] = UiMotion.startSpring(
+                startTx, targetTx, clampedVel, 430f, 0.96f, 0.9f,
+                new UiMotion.SpringListener() {
+                    @Override
+                    public void onUpdate(float tx) {
+                        float clampedTx = Math.max(-w, Math.min(0f, tx));
+                        pixelFeedOverlay.setTranslationX(clampedTx);
+                        float frac = Math.max(0f, Math.min(1f, 1f + (clampedTx / Math.max(1f, w))));
+                        applyDiscoverFeedVisualProgress(frac, w, true);
                     }
-                } else {
-                    applyDiscoverFeedVisualProgress(1f, w);
-                }
-            }
-        });
-        va.start();
+
+                    @Override
+                    public void onEnd(boolean canceled) {
+                        if (discoverFeedSpring == holder[0]) {
+                            discoverFeedSpring = null;
+                        }
+                        if (canceled) return;
+                        setDiscoverHardwareLayers(false);
+                        if (!open) {
+                            pixelFeedOverlay.setVisibility(View.GONE);
+                            applyDiscoverFeedVisualProgress(0f, w, false);
+                            if (pixelFeedController != null) {
+                                pixelFeedController.onFeedClosed();
+                            }
+                        } else {
+                            pixelFeedOverlay.setTranslationX(0f);
+                            applyDiscoverFeedVisualProgress(1f, w, false);
+                            if (pixelFeedController != null) {
+                                pixelFeedController.onFeedOpened();
+                            }
+                        }
+                    }
+                });
+        discoverFeedSpring = holder[0];
     }
 
     // ---- Multi-Profile Drawer Tabs (Personal / Work / Private Vault) & Top Apps ----
@@ -12381,25 +13296,6 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        if (btnTabPrivate != null) {
-            btnTabPrivate.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (!isGestureTapEligible()) return;
-                    if (!isPrivateVaultUnlocked && ProfileHelper.isDeviceSecure(MainActivity.this)) {
-                        if (ProfileHelper.launchDeviceCredentialAuth(
-                                MainActivity.this,
-                                REQUEST_PRIVATE_AUTH,
-                                "Unlock Private Vault",
-                                "Confirm your device screen lock to view hidden apps")) {
-                            return;
-                        }
-                    }
-                    isPrivateVaultUnlocked = true;
-                    switchDrawerTab(ProfileHelper.TAB_PRIVATE);
-                }
-            });
-        }
         if (btnToggleWorkPause != null) {
             btnToggleWorkPause.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -12416,6 +13312,575 @@ public class MainActivity extends Activity {
                     }, 120L);
                 }
             });
+        }
+        registerScreenOffLockReceiver();
+    }
+
+    private void registerScreenOffLockReceiver() {
+        if (isScreenOffLockRegistered) return;
+        try {
+            screenOffLockReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    sessionUnlockedAppPackages.clear();
+                    if (isPrivateVaultUnlocked
+                            && LawnchairPrefsHelper.getPrivateAutoLockMode(MainActivity.this)
+                            == LawnchairPrefsHelper.PRIVATE_AUTOLOCK_SCREEN_OFF) {
+                        lockPrivateSpace(false);
+                    }
+                }
+            };
+            IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            registerSafeBroadcastReceiver(screenOffLockReceiver, filter, true);
+            isScreenOffLockRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    private void setupPrivateSpaceFooterUi() {
+        if (drawerPrivateFooterRoot == null) return;
+        if (btnPrivateSettings != null) {
+            btnPrivateSettings.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!isGestureTapEligible()) return;
+                    if (!isPrivateVaultUnlocked && ProfileHelper.hasAnySecurityConfigured(MainActivity.this)) {
+                        runWithSecurityConfirmation(
+                                "Unlock Private space settings",
+                                "Verify fingerprint, screen lock, or Launcher PIN",
+                                new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        isPrivateVaultUnlocked = true;
+                                        refreshPrivateSpaceCardUi(true);
+                                        openHomeSettingsScreen(HomeSettingsActivity.SCREEN_PRIVATE_SPACE);
+                                    }
+                                },
+                                null);
+                        return;
+                    }
+                    openHomeSettingsScreen(HomeSettingsActivity.SCREEN_PRIVATE_SPACE);
+                }
+            });
+        }
+        if (btnPrivateAdd != null) {
+            btnPrivateAdd.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!isGestureTapEligible()) return;
+                    showManagePrivateVaultAppsDialog();
+                }
+            });
+        }
+        if (btnPrivateToggle != null) {
+            btnPrivateToggle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!isGestureTapEligible()) return;
+                    if (isPrivateVaultUnlocked) {
+                        lockPrivateSpace(true);
+                    } else {
+                        unlockPrivateSpaceFlow();
+                    }
+                }
+            });
+        }
+        if (drawerPrivateCard != null) {
+            drawerPrivateCard.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!isGestureTapEligible()) return;
+                    if (!isPrivateVaultUnlocked) {
+                        unlockPrivateSpaceFlow();
+                    }
+                }
+            });
+        }
+        UserHandle sysPrivate = ProfileHelper.findPrivateProfile(this);
+        if (sysPrivate != null && !ProfileHelper.isQuietModeEnabled(this, sysPrivate)) {
+            isPrivateVaultUnlocked = true;
+        }
+        themePrivateSpaceCard(LauncherTheme.isNightMode(this));
+    }
+
+    private void syncPrivateProfileStateWithSystem(boolean animate) {
+        UserHandle pUser = ProfileHelper.findPrivateProfile(this);
+        if (pUser == null) return;
+        boolean sysUnlocked = !ProfileHelper.isQuietModeEnabled(this, pUser);
+        if (sysUnlocked && privateUnlockPollRunnable != null) {
+            mainHandler.removeCallbacks(privateUnlockPollRunnable);
+            privateUnlockPollRunnable = null;
+        }
+        if (sysUnlocked != isPrivateVaultUnlocked) {
+            isPrivateVaultUnlocked = sysUnlocked;
+            refreshPrivateSpaceCardUi(animate && sysUnlocked);
+            if (sysUnlocked) {
+                scheduleInstalledAppsRefresh(false, 40L);
+            } else {
+                rebuildDrawerProfilePartitions();
+            }
+        }
+    }
+
+    private void startPrivateUnlockPoll() {
+        if (privateUnlockPollRunnable != null) {
+            mainHandler.removeCallbacks(privateUnlockPollRunnable);
+            privateUnlockPollRunnable = null;
+        }
+        final int[] remaining = {45};
+        privateUnlockPollRunnable = new Runnable() {
+            @Override
+            public void run() {
+                syncPrivateProfileStateWithSystem(true);
+                if (!isPrivateVaultUnlocked && remaining[0]-- > 0) {
+                    mainHandler.postDelayed(this, 180L);
+                } else {
+                    privateUnlockPollRunnable = null;
+                }
+            }
+        };
+        mainHandler.postDelayed(privateUnlockPollRunnable, 160L);
+    }
+
+    private void unlockPrivateSpaceFlow() {
+        if (isPrivateVaultUnlocked) return;
+        UserHandle pUser = ProfileHelper.findPrivateProfile(this);
+        if (pUser != null && ProfileHelper.isQuietModeEnabled(this, pUser)) {
+            ProfileHelper.requestQuietMode(this, pUser, false);
+            startPrivateUnlockPoll();
+            return;
+        }
+        Runnable performUnlock = new Runnable() {
+            @Override
+            public void run() {
+                isPrivateVaultUnlocked = true;
+                refreshPrivateSpaceCardUi(true);
+                scheduleInstalledAppsRefresh(false, 80L);
+            }
+        };
+        if (ProfileHelper.hasAnySecurityConfigured(this)) {
+            ProfileHelper.authenticateBiometricOrCredential(
+                    this,
+                    "Unlock Private space",
+                    "Use biometrics, screen lock, or Launcher PIN",
+                    REQUEST_PRIVATE_AUTH,
+                    performUnlock,
+                    null);
+            return;
+        }
+        ProfileHelper.showCreateCustomPinDialog(
+                this,
+                "Protect Private space",
+                "Create a 4–8 digit Launcher PIN so your Private apps stay locked.",
+                performUnlock,
+                null);
+    }
+
+    private void lockPrivateSpace(boolean notify) {
+        if (privateUnlockPollRunnable != null) {
+            mainHandler.removeCallbacks(privateUnlockPollRunnable);
+            privateUnlockPollRunnable = null;
+        }
+        isPrivateVaultUnlocked = false;
+        UserHandle pUser = ProfileHelper.findPrivateProfile(this);
+        if (pUser != null) {
+            ProfileHelper.requestQuietMode(this, pUser, true);
+        }
+        refreshPrivateSpaceCardUi(false);
+        if (notify) {
+            Toast.makeText(this, "Private space locked", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showManagePrivateVaultAppsDialog() {
+        final List<AppInfo> candidates = new ArrayList<>();
+        List<AppInfo> source = !allLoadedApps.isEmpty() ? allLoadedApps : personalAppsList;
+        Set<String> seen = new HashSet<>();
+        for (AppInfo a : source) {
+            if (a != null && !a.isWorkProfile && !a.isPrivateProfile
+                    && !getPackageName().equals(a.packageName) && seen.add(a.packageName)) {
+                candidates.add(a);
+            }
+        }
+        if (candidates.isEmpty()) return;
+        Collections.sort(candidates);
+        final Set<String> hidden = ProfileHelper.getVaultHiddenPackages(this);
+        final String[] labels = new String[candidates.size()];
+        final boolean[] checked = new boolean[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            labels[i] = candidates.get(i).label;
+            checked[i] = hidden.contains(candidates.get(i).packageName);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Add apps to Private space")
+                .setMultiChoiceItems(labels, checked, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+                        checked[which] = isChecked;
+                    }
+                })
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        for (int i = 0; i < candidates.size(); i++) {
+                            ProfileHelper.setPackageHiddenInVault(
+                                    MainActivity.this, candidates.get(i).packageName, checked[i]);
+                        }
+                        rebuildDrawerProfilePartitions();
+                        refreshPrivateSpaceCardUi(false);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void themePrivateSpaceCard(boolean isNight) {
+        if (drawerPrivateCard == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        int style = LauncherTheme.getActiveSurfaceStyle(this);
+        boolean isPixelClean = (style == LauncherTheme.SURFACE_PIXEL_CLEAN);
+        boolean isGlass = LauncherTheme.isLiquidGlass(style);
+        boolean isIos = (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS);
+        if (isGlass) {
+            drawerPrivateCard.setBackground(LauncherTheme.makeSurfaceCardDrawable(
+                    this, drawerPrivateCard, isNight, 28f, LiquidGlassEngine.ROLE_SETTINGS_ROW));
+        } else {
+            int cardFill;
+            int cardStroke;
+            if (style == LauncherTheme.SURFACE_AMOLED_MINIMAL) {
+                cardFill = isNight ? 0xFF0A0A0D : 0xFFEDEFF4;
+                cardStroke = isNight ? 0x26FFFFFF : 0x16000000;
+            } else {
+                cardFill = isNight ? 0xFF131317 : 0xFFE3E7EE;
+                cardStroke = Color.TRANSPARENT;
+            }
+            drawerPrivateCard.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                    cardFill, cardStroke, 28f * density, isPixelClean ? 0f : 0.8f * density));
+        }
+
+        int primary = LauncherTheme.textPrimary(isNight);
+        int circleFill = isGlass
+                ? (isIos ? (isNight ? 0x24FFFFFF : 0x36FFFFFF) : (isNight ? 0x36FFFFFF : 0x62FFFFFF))
+                : (isNight ? 0xFF282B33 : 0xFFD4DBE8);
+        int circleStroke = isIos
+                ? Color.TRANSPARENT
+                : (isGlass ? (isNight ? 0x22FFFFFF : 0x48FFFFFF) : Color.TRANSPARENT);
+        float circleStrokeW = isIos ? 0f : (isGlass ? 0.55f * density : 0f);
+        TextView tvTitle = drawerPrivateCard.findViewById(R.id.tv_private_title);
+        if (tvTitle != null) tvTitle.setTextColor(primary);
+
+        ImageView ivAdd = drawerPrivateCard.findViewById(R.id.iv_private_add);
+        if (btnPrivateAdd != null) {
+            btnPrivateAdd.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                    circleFill, circleStroke, 20f * density, circleStrokeW));
+        }
+        if (ivAdd != null) ivAdd.setColorFilter(primary);
+
+        ImageView ivSettings = drawerPrivateCard.findViewById(R.id.iv_private_settings);
+        if (btnPrivateSettings != null) {
+            btnPrivateSettings.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                    circleFill, circleStroke, 20f * density, circleStrokeW));
+            btnPrivateSettings.setVisibility(isPrivateVaultUnlocked ? View.VISIBLE : View.GONE);
+        }
+        if (ivSettings != null) ivSettings.setColorFilter(primary);
+
+        if (btnPrivateToggle != null) {
+            int pillBg = circleFill;
+            int pillFg = primary;
+            btnPrivateToggle.setBackground(LauncherTheme.makeRoundedRectDrawable(
+                    pillBg, circleStroke, 20f * density, circleStrokeW));
+            int hPad = Math.round((isPrivateVaultUnlocked ? 14f : 10f) * density);
+            btnPrivateToggle.setPadding(hPad, 0, hPad, 0);
+            if (ivPrivateLockIcon != null) ivPrivateLockIcon.setColorFilter(pillFg);
+            if (tvPrivateToggleLabel != null) {
+                tvPrivateToggleLabel.setTextColor(pillFg);
+                tvPrivateToggleLabel.setText("Lock");
+                tvPrivateToggleLabel.setVisibility(isPrivateVaultUnlocked ? View.VISIBLE : View.GONE);
+            }
+        }
+        if (vPrivateDivider != null) {
+            vPrivateDivider.setBackgroundColor(isNight ? 0x16FFFFFF : 0x10000000);
+        }
+    }
+
+    private void animatePrivateSpaceBody(final boolean expand, final boolean scrollToReveal) {
+        if (llPrivateAppsBody == null) return;
+        if (privateCardAnimator != null) {
+            privateCardAnimator.cancel();
+            privateCardAnimator = null;
+        }
+        if (!expand) {
+            if (llPrivateAppsBody.getVisibility() != View.VISIBLE || llPrivateAppsBody.getHeight() <= 0) {
+                llPrivateAppsBody.setVisibility(View.GONE);
+                llPrivateAppsBody.setAlpha(1f);
+                ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+                if (lp != null) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    llPrivateAppsBody.setLayoutParams(lp);
+                }
+                llPrivateAppsBody.removeAllViews();
+                return;
+            }
+            final int startH = llPrivateAppsBody.getHeight();
+            final float startA = llPrivateAppsBody.getAlpha();
+            final boolean[] cancelled = {false};
+            ValueAnimator va = android.animation.ValueAnimator.ofFloat(1f, 0f);
+            va.setDuration(DisplayRefreshHelper.scaleDurationMs(220));
+            va.setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f));
+            va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(android.animation.ValueAnimator animation) {
+                    if (llPrivateAppsBody == null) return;
+                    float f = (Float) animation.getAnimatedValue();
+                    ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+                    if (lp != null) {
+                        lp.height = Math.max(0, Math.round(startH * f));
+                        llPrivateAppsBody.setLayoutParams(lp);
+                    }
+                    llPrivateAppsBody.setAlpha(startA * f);
+                }
+            });
+            va.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationCancel(android.animation.Animator animation) {
+                    cancelled[0] = true;
+                }
+
+                @Override
+                public void onAnimationEnd(android.animation.Animator animation) {
+                    privateCardAnimator = null;
+                    if (llPrivateAppsBody == null || cancelled[0]) return;
+                    llPrivateAppsBody.setVisibility(View.GONE);
+                    llPrivateAppsBody.setAlpha(1f);
+                    ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+                    if (lp != null) {
+                        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                        llPrivateAppsBody.setLayoutParams(lp);
+                    }
+                    llPrivateAppsBody.removeAllViews();
+                }
+            });
+            privateCardAnimator = va;
+            va.start();
+            return;
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        int availW = 0;
+        if (drawerPrivateCard != null) {
+            availW = drawerPrivateCard.getWidth()
+                    - drawerPrivateCard.getPaddingLeft()
+                    - drawerPrivateCard.getPaddingRight();
+        }
+        if (availW <= 0) {
+            availW = getResources().getDisplayMetrics().widthPixels - Math.round(36f * density);
+        }
+        llPrivateAppsBody.measure(
+                View.MeasureSpec.makeMeasureSpec(availW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        final int targetH = Math.max(1, llPrivateAppsBody.getMeasuredHeight());
+        ViewGroup.LayoutParams initLp = llPrivateAppsBody.getLayoutParams();
+        if (initLp != null) {
+            initLp.height = 0;
+            llPrivateAppsBody.setLayoutParams(initLp);
+        }
+        llPrivateAppsBody.setAlpha(0f);
+        llPrivateAppsBody.setVisibility(View.VISIBLE);
+
+        final int[] lastH = {0};
+        final boolean[] cancelled = {false};
+        if (privateExpandScrollListener != null && drawerPrivateFooterRoot != null) {
+            drawerPrivateFooterRoot.removeOnLayoutChangeListener(privateExpandScrollListener);
+            privateExpandScrollListener = null;
+        }
+        if (scrollToReveal && lvApps != null && drawerPrivateFooterRoot != null) {
+            privateExpandScrollListener = new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                           int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if (lvApps == null || drawerPrivateFooterRoot == null) return;
+                    int listBottom = lvApps.getHeight() - lvApps.getPaddingBottom();
+                    int overflow = drawerPrivateFooterRoot.getBottom() - listBottom;
+                    if (overflow > 0) {
+                        try {
+                            lvApps.scrollListBy(overflow);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            };
+            drawerPrivateFooterRoot.addOnLayoutChangeListener(privateExpandScrollListener);
+        }
+        ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(DisplayRefreshHelper.scaleDurationMs(260));
+        va.setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f));
+        va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(android.animation.ValueAnimator animation) {
+                if (llPrivateAppsBody == null) return;
+                float f = (Float) animation.getAnimatedValue();
+                int curH = Math.round(targetH * f);
+                int delta = curH - lastH[0];
+                lastH[0] = curH;
+                ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+                if (lp != null) {
+                    lp.height = curH;
+                    llPrivateAppsBody.setLayoutParams(lp);
+                }
+                llPrivateAppsBody.setAlpha(Math.min(1f, f * 1.25f));
+                if (scrollToReveal && lvApps != null && delta > 0) {
+                    try {
+                        lvApps.scrollListBy(delta);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                cancelled[0] = true;
+                if (privateExpandScrollListener != null && drawerPrivateFooterRoot != null) {
+                    drawerPrivateFooterRoot.removeOnLayoutChangeListener(privateExpandScrollListener);
+                    privateExpandScrollListener = null;
+                }
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                privateCardAnimator = null;
+                if (privateExpandScrollListener != null && drawerPrivateFooterRoot != null) {
+                    drawerPrivateFooterRoot.removeOnLayoutChangeListener(privateExpandScrollListener);
+                    privateExpandScrollListener = null;
+                }
+                if (llPrivateAppsBody == null || cancelled[0]) return;
+                ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+                if (lp != null) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    llPrivateAppsBody.setLayoutParams(lp);
+                }
+                llPrivateAppsBody.setAlpha(1f);
+                if (scrollToReveal && lvApps != null && drawerPrivateFooterRoot != null) {
+                    lvApps.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (lvApps == null || drawerPrivateFooterRoot == null) return;
+                            int listBottom = lvApps.getHeight() - lvApps.getPaddingBottom();
+                            int overflow = drawerPrivateFooterRoot.getBottom() - listBottom;
+                            if (overflow > 0) {
+                                try {
+                                    lvApps.scrollListBy(overflow);
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    });
+                }
+            }
+        });
+        privateCardAnimator = va;
+        va.start();
+    }
+
+    private void refreshPrivateSpaceCardUi(final boolean scrollToReveal) {
+        if (drawerPrivateFooterRoot == null || drawerPrivateCard == null) return;
+        boolean hideInWorkTab = (activeDrawerTab == ProfileHelper.TAB_WORK);
+        boolean hideWhenLocked = !isPrivateVaultUnlocked && LawnchairPrefsHelper.isPrivateHideWhenLocked(this);
+        if (hideInWorkTab || hideWhenLocked) {
+            if (privateCardAnimator != null) {
+                privateCardAnimator.cancel();
+                privateCardAnimator = null;
+            }
+            drawerPrivateCard.setVisibility(View.GONE);
+            return;
+        }
+        drawerPrivateCard.setVisibility(View.VISIBLE);
+        boolean isNight = LauncherTheme.isNightMode(this);
+        themePrivateSpaceCard(isNight);
+
+        if (btnPrivateAdd != null) {
+            boolean showVaultAdd = isPrivateVaultUnlocked && ProfileHelper.findPrivateProfile(this) == null;
+            btnPrivateAdd.setVisibility(showVaultAdd ? View.VISIBLE : View.GONE);
+        }
+        if (vPrivateDivider != null) {
+            vPrivateDivider.setVisibility(isPrivateVaultUnlocked ? View.VISIBLE : View.GONE);
+        }
+        if (llPrivateAppsBody == null) return;
+
+        if (!isPrivateVaultUnlocked) {
+            animatePrivateSpaceBody(false, false);
+            return;
+        }
+
+        boolean wasBodyVisible = (llPrivateAppsBody.getVisibility() == View.VISIBLE);
+        llPrivateAppsBody.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int cols = LawnchairPrefsHelper.getDrawerColumns(this);
+        if (privateAppsList.isEmpty()) {
+            TextView tvEmpty = new TextView(this);
+            tvEmpty.setText(ProfileHelper.findPrivateProfile(this) == null
+                    ? "Tap + above to add apps to Private space"
+                    : "No apps installed in Private space");
+            tvEmpty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            tvEmpty.setTextColor(LauncherTheme.textSecondary(isNight));
+            tvEmpty.setGravity(Gravity.CENTER);
+            tvEmpty.setPadding(Math.round(12 * density), Math.round(16 * density),
+                    Math.round(12 * density), Math.round(16 * density));
+            llPrivateAppsBody.addView(tvEmpty);
+        } else {
+            int baseDp = cols <= 3 ? 66 : (cols == 4 ? 60 : 54);
+            int iconPx = Math.round(baseDp * LawnchairPrefsHelper.getDrawerIconScale(this) * density);
+            int primaryText = LauncherTheme.textPrimary(isNight);
+            boolean showDots = isNotificationDotsEnabled();
+            LayoutInflater inflater = LayoutInflater.from(this);
+            int total = privateAppsList.size();
+            for (int start = 0; start < total; start += cols) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(Math.round(4 * density), Math.round(4 * density),
+                        Math.round(4 * density), Math.round(8 * density));
+                for (int c = 0; c < cols; c++) {
+                    int idx = start + c;
+                    if (idx < total) {
+                        final AppInfo app = privateAppsList.get(idx);
+                        final View slotView = inflater.inflate(R.layout.item_app_grid, row, false);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                        slotView.setLayoutParams(lp);
+                        slotView.setPadding(Math.round(4 * density), Math.round(4 * density),
+                                Math.round(4 * density), Math.round(4 * density));
+                        bindDrawerGridSlot(slotView, app, iconPx, primaryText, isNight, showDots, density, false);
+                        row.addView(slotView);
+                    } else {
+                        View spacer = new View(this);
+                        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                        row.addView(spacer);
+                    }
+                }
+                llPrivateAppsBody.addView(row);
+            }
+        }
+        if (wasBodyVisible) {
+            if (privateCardAnimator != null) {
+                privateCardAnimator.cancel();
+                privateCardAnimator = null;
+            }
+            ViewGroup.LayoutParams lp = llPrivateAppsBody.getLayoutParams();
+            if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                llPrivateAppsBody.setLayoutParams(lp);
+            }
+            llPrivateAppsBody.setAlpha(1f);
+            llPrivateAppsBody.setVisibility(View.VISIBLE);
+            if (scrollToReveal && lvApps != null) {
+                lvApps.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            int target = Math.max(0, lvApps.getCount() - 1);
+                            lvApps.smoothScrollToPosition(target);
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        } else {
+            animatePrivateSpaceBody(true, scrollToReveal);
         }
     }
 
@@ -12435,28 +13900,25 @@ public class MainActivity extends Activity {
         }
         updateProfileTabVisibilityAndStyle();
         applyActiveDrawerTabList();
+        refreshPrivateSpaceCardUi(false);
     }
 
     private void switchDrawerTab(int tab) {
         activeDrawerTab = tab;
         updateProfileTabVisibilityAndStyle();
         applyActiveDrawerTabList();
+        refreshPrivateSpaceCardUi(false);
     }
 
     private void updateProfileTabVisibilityAndStyle() {
         if (llDrawerProfileTabs == null) return;
         boolean hasWork = !workAppsList.isEmpty() || detectedWorkProfile != null;
-        boolean hasPrivate = !privateAppsList.isEmpty();
-        boolean showTabs = hasWork || hasPrivate;
-        llDrawerProfileTabs.setVisibility(showTabs ? View.VISIBLE : View.GONE);
-        if (!showTabs && activeDrawerTab != ProfileHelper.TAB_PERSONAL) {
+        llDrawerProfileTabs.setVisibility(hasWork ? View.VISIBLE : View.GONE);
+        if (!hasWork && activeDrawerTab != ProfileHelper.TAB_PERSONAL) {
             activeDrawerTab = ProfileHelper.TAB_PERSONAL;
         }
         if (btnTabWork != null) {
             btnTabWork.setVisibility(hasWork ? View.VISIBLE : View.GONE);
-        }
-        if (btnTabPrivate != null) {
-            btnTabPrivate.setVisibility(hasPrivate ? View.VISIBLE : View.GONE);
         }
         boolean isNight = LauncherTheme.isNightMode(this);
         float density = getResources().getDisplayMetrics().density;
@@ -12465,8 +13927,8 @@ public class MainActivity extends Activity {
         int inactFill = isNight ? 0x1AFFFFFF : 0x14000000;
         int inactText = LauncherTheme.textSecondary(isNight);
 
-        TextView[] tabs = {btnTabPersonal, btnTabWork, btnTabPrivate};
-        int[] ids = {ProfileHelper.TAB_PERSONAL, ProfileHelper.TAB_WORK, ProfileHelper.TAB_PRIVATE};
+        TextView[] tabs = {btnTabPersonal, btnTabWork};
+        int[] ids = {ProfileHelper.TAB_PERSONAL, ProfileHelper.TAB_WORK};
         for (int i = 0; i < tabs.length; i++) {
             if (tabs[i] == null) continue;
             boolean sel = (activeDrawerTab == ids[i]);
@@ -12499,14 +13961,7 @@ public class MainActivity extends Activity {
 
     private void applyActiveDrawerTabList() {
         appList.clear();
-        List<AppInfo> sourceList;
-        if (activeDrawerTab == ProfileHelper.TAB_WORK) {
-            sourceList = workAppsList;
-        } else if (activeDrawerTab == ProfileHelper.TAB_PRIVATE && isPrivateVaultUnlocked) {
-            sourceList = privateAppsList;
-        } else {
-            sourceList = personalAppsList;
-        }
+        List<AppInfo> sourceList = (activeDrawerTab == ProfileHelper.TAB_WORK) ? workAppsList : personalAppsList;
         if (isDrawerCategoriesEnabled() && activeDrawerCategory != ProfileHelper.CAT_ALL) {
             for (AppInfo a : sourceList) {
                 if (a.appCategory == activeDrawerCategory) {
@@ -12523,16 +13978,18 @@ public class MainActivity extends Activity {
         rebuildDrawerCategoriesBar();
         rebuildDrawerFoldersBar();
         if (tvDrawerAllAppsHeader != null) {
+            boolean showHdrs = LawnchairPrefsHelper.isDrawerShowSectionHeaders(this);
             String focusTag = FocusModeHelper.getFocusBadgeText(this);
             String focusSuffix = !focusTag.isEmpty() ? (" • " + focusTag) : "";
             if (isDrawerCategoriesEnabled() && activeDrawerCategory != ProfileHelper.CAT_ALL) {
                 tvDrawerAllAppsHeader.setText(ProfileHelper.getCategoryLabel(activeDrawerCategory) + focusSuffix);
+                tvDrawerAllAppsHeader.setVisibility(View.VISIBLE);
             } else if (activeDrawerTab == ProfileHelper.TAB_WORK) {
                 tvDrawerAllAppsHeader.setText("Work apps" + focusSuffix);
-            } else if (activeDrawerTab == ProfileHelper.TAB_PRIVATE) {
-                tvDrawerAllAppsHeader.setText("Private Vault" + focusSuffix);
+                tvDrawerAllAppsHeader.setVisibility(showHdrs ? View.VISIBLE : View.GONE);
             } else {
                 tvDrawerAllAppsHeader.setText("All apps" + focusSuffix);
+                tvDrawerAllAppsHeader.setVisibility(showHdrs ? View.VISIBLE : View.GONE);
             }
         }
         if (appAdapter != null) {
@@ -12541,13 +13998,14 @@ public class MainActivity extends Activity {
                 handleDrawerSearchQueryChanged(etDrawerSearch.getText());
             }
         }
-        if (gvApps != null && (etDrawerSearch == null || etDrawerSearch.length() == 0)) {
-            gvApps.setSelection(0);
+        if (lvApps != null && (etDrawerSearch == null || etDrawerSearch.length() == 0)) {
+            lvApps.setSelection(0);
         }
         refreshDrawerPredictions();
         if (drawerScrollbar != null) {
             drawerScrollbar.notifyListChanged();
         }
+        refreshPrivateSpaceCardUi(false);
         measureAndUpdateDrawerHeaderHeight();
     }
 
@@ -12592,6 +14050,8 @@ public class MainActivity extends Activity {
                 "com.google.android.apps.photos", "com.android.settings"
         };
 
+        final Set<String> blockedPkgs = LawnchairPrefsHelper.getBlockedSuggestionPackages(this);
+        final Set<String> vaultPkgs = ProfileHelper.getVaultHiddenPackages(this);
         Set<String> addedPkgs = new HashSet<>();
         List<AppInfo> sorted = new ArrayList<>(source);
         Collections.sort(sorted, new Comparator<AppInfo>() {
@@ -12611,15 +14071,19 @@ public class MainActivity extends Activity {
             }
         });
         for (AppInfo a : sorted) {
-            if (a != null && !a.isSuspended && scores.containsKey(a.packageName) && !addedPkgs.contains(a.packageName)) {
+            if (a != null && !a.isSuspended && !a.isPrivateProfile
+                    && !blockedPkgs.contains(a.packageName) && !vaultPkgs.contains(a.packageName)
+                    && scores.containsKey(a.packageName) && !addedPkgs.contains(a.packageName)) {
                 candidates.add(a);
                 addedPkgs.add(a.packageName);
                 if (candidates.size() >= maxCount) return candidates;
             }
         }
         for (String pkg : fallbackOrder) {
+            if (blockedPkgs.contains(pkg) || vaultPkgs.contains(pkg)) continue;
             for (AppInfo match : source) {
-                if (match != null && !match.isSuspended && pkg.equals(match.packageName) && !addedPkgs.contains(match.packageName)) {
+                if (match != null && !match.isSuspended && !match.isPrivateProfile
+                        && pkg.equals(match.packageName) && !addedPkgs.contains(match.packageName)) {
                     candidates.add(match);
                     addedPkgs.add(match.packageName);
                     if (candidates.size() >= maxCount) return candidates;
@@ -12629,7 +14093,9 @@ public class MainActivity extends Activity {
         }
         for (AppInfo a : source) {
             if (candidates.size() >= maxCount) break;
-            if (a != null && !a.isSuspended && !addedPkgs.contains(a.packageName)) {
+            if (a != null && !a.isSuspended && !a.isPrivateProfile
+                    && !blockedPkgs.contains(a.packageName) && !vaultPkgs.contains(a.packageName)
+                    && !addedPkgs.contains(a.packageName)) {
                 candidates.add(a);
                 addedPkgs.add(a.packageName);
             }
@@ -12770,7 +14236,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 hideKeyboard(etDrawerSearch);
-                AppShortcutHelper.launchShortcut(MainActivity.this, sc.packageName, sc.id, sc.userHandle, v);
+                launchShortcutGuarded(sc.packageName, sc.id, sc.userHandle, v, "Shortcut unavailable");
             }
         });
         return row;
@@ -12930,20 +14396,23 @@ public class MainActivity extends Activity {
     }
 
     private void applyIconScaleAndLabelSettings() {
-        float sc = getSavedIconScale();
+        float homeScale = getSavedIconScale();
+        float drawerScale = LawnchairPrefsHelper.getDrawerIconScale(this);
+        int drawerCols = LawnchairPrefsHelper.getDrawerColumns(this);
         boolean hide = isHideHomeLabelsEnabled();
         float lScale = LawnchairPrefsHelper.getLabelScale(this);
-        boolean twoLines = LawnchairPrefsHelper.isTwoLineLabelsEnabled(this);
+        boolean twoLines = LawnchairPrefsHelper.isShowLongAppNamesEnabled(this);
         boolean iconShadow = LawnchairPrefsHelper.isIconShadowEnabled(this);
         for (HomeItemAdapter a : pageAdapters) {
-            a.setIconScale(sc);
+            a.setIconScale(homeScale);
             a.setHideLabels(hide);
             a.setLabelScale(lScale);
             a.setTwoLineLabels(twoLines);
             a.setIconShadow(iconShadow);
         }
         if (appAdapter != null) {
-            appAdapter.setIconScale(sc);
+            appAdapter.setNumColumns(drawerCols);
+            appAdapter.setIconScale(drawerScale);
             appAdapter.setLabelScale(lScale);
             appAdapter.setTwoLineLabels(twoLines);
         }
@@ -12955,26 +14424,93 @@ public class MainActivity extends Activity {
         if (drawerDragHandle == null || drawerSearchBar == null || gridFrame == null) return;
         boolean bottom = isDrawerBottomSearchEnabled();
         float density = getResources().getDisplayMetrics().density;
-        if (lastAppliedDrawerBottomOrder != null && lastAppliedDrawerBottomOrder == bottom) {
-            if (bottom) {
-                appDrawer.setPadding(0, Math.round(40 * density), 0, Math.max(0, currentNavBarHeight) + Math.round(8 * density));
+        int topSheetMargin = Math.max(Math.round(28 * density), currentStatusBarTopPx);
+        if (appDrawer.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) appDrawer.getLayoutParams();
+            if (flp.topMargin != topSheetMargin) {
+                flp.topMargin = topSheetMargin;
+                appDrawer.setLayoutParams(flp);
             }
-            return;
         }
-        lastAppliedDrawerBottomOrder = bottom;
-        appDrawer.removeAllViews();
+        appDrawer.setPadding(0, 0, 0, 0);
+
+        if (drawerSearchOverlayHeader != null) {
+            if (drawerSearchOverlayHeader.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams hlp = (FrameLayout.LayoutParams) drawerSearchOverlayHeader.getLayoutParams();
+                int wantGravity = bottom ? Gravity.BOTTOM : Gravity.TOP;
+                if (hlp.gravity != wantGravity) {
+                    hlp.gravity = wantGravity;
+                    drawerSearchOverlayHeader.setLayoutParams(hlp);
+                }
+            }
+            if (bottom) {
+                drawerSearchOverlayHeader.setPadding(
+                        0, Math.round(14 * density), 0, Math.max(0, currentNavBarHeight) + Math.round(8 * density));
+            } else {
+                drawerSearchOverlayHeader.setPadding(
+                        0, Math.round(4 * density), 0, Math.round(14 * density));
+            }
+            drawerSearchOverlayHeader.setBackground(
+                    LauncherTheme.makeDrawerHeaderScrimDrawable(this, LauncherTheme.isNightMode(this), bottom));
+
+            if (lastAppliedDrawerBottomOrder == null || lastAppliedDrawerBottomOrder != bottom) {
+                lastAppliedDrawerBottomOrder = bottom;
+                drawerSearchOverlayHeader.removeAllViews();
+                if (bottom) {
+                    if (drawerGoogleWidgetContainer != null) drawerSearchOverlayHeader.addView(drawerGoogleWidgetContainer);
+                    drawerSearchOverlayHeader.addView(drawerSearchBar);
+                    drawerSearchOverlayHeader.addView(drawerDragHandle);
+                } else {
+                    drawerSearchOverlayHeader.addView(drawerDragHandle);
+                    drawerSearchOverlayHeader.addView(drawerSearchBar);
+                    if (drawerGoogleWidgetContainer != null) drawerSearchOverlayHeader.addView(drawerGoogleWidgetContainer);
+                }
+            }
+        }
+        syncDrawerListInsetsForFloatingHeader();
+    }
+
+    private void syncDrawerListInsetsForFloatingHeader() {
+        float density = getResources().getDisplayMetrics().density;
+        boolean bottom = isDrawerBottomSearchEnabled();
+        int safeBottom = Math.max(0, currentNavBarHeight);
+        int overlayH = 0;
+        if (drawerSearchOverlayHeader != null) {
+            overlayH = drawerSearchOverlayHeader.getHeight();
+            if (overlayH <= 0) {
+                overlayH = drawerSearchOverlayHeader.getMeasuredHeight();
+            }
+        }
+        int topPad;
+        int botPad;
         if (bottom) {
-            if (drawerGoogleWidgetContainer != null) appDrawer.addView(drawerGoogleWidgetContainer);
-            appDrawer.addView(gridFrame);
-            appDrawer.addView(drawerSearchBar);
-            appDrawer.addView(drawerDragHandle);
-            appDrawer.setPadding(0, Math.round(40 * density), 0, Math.max(0, currentNavBarHeight) + Math.round(8 * density));
+            topPad = Math.round(14 * density);
+            botPad = (overlayH > 0)
+                    ? overlayH + Math.round(4 * density)
+                    : safeBottom + Math.round(90 * density);
         } else {
-            appDrawer.addView(drawerDragHandle);
-            appDrawer.addView(drawerSearchBar);
-            if (drawerGoogleWidgetContainer != null) appDrawer.addView(drawerGoogleWidgetContainer);
-            appDrawer.addView(gridFrame);
-            appDrawer.setPadding(0, Math.round(44 * density), 0, 0);
+            topPad = (overlayH > 0)
+                    ? Math.max(Math.round(88 * density), overlayH - Math.round(6 * density))
+                    : Math.round(92 * density);
+            botPad = safeBottom + Math.round(16 * density);
+        }
+        if (lvApps != null && (lvApps.getPaddingTop() != topPad || lvApps.getPaddingBottom() != botPad
+                || lvApps.getPaddingLeft() != 0 || lvApps.getPaddingRight() != 0)) {
+            lvApps.setPadding(0, topPad, 0, botPad);
+            lvApps.setClipToPadding(false);
+        }
+        if (svDrawerSearchResults != null && (svDrawerSearchResults.getPaddingTop() != topPad
+                || svDrawerSearchResults.getPaddingBottom() != botPad)) {
+            svDrawerSearchResults.setPadding(
+                    svDrawerSearchResults.getPaddingLeft(),
+                    topPad,
+                    svDrawerSearchResults.getPaddingRight(),
+                    botPad);
+            svDrawerSearchResults.setClipToPadding(false);
+        }
+        if (drawerScrollbar != null) {
+            drawerScrollbar.setTopInsetPx(topPad + Math.round(4 * density));
+            drawerScrollbar.setBottomInsetPx(botPad);
         }
     }
 
@@ -12997,11 +14533,11 @@ public class MainActivity extends Activity {
         int p = UniversalSearchEngine.getActiveSearchProvider(this);
         boolean isGoogle = (p == UniversalSearchEngine.PROVIDER_GOOGLE);
         boolean isLocalOnly = (p == UniversalSearchEngine.PROVIDER_LOCAL_ONLY);
-        boolean showGemini = LawnchairPrefsHelper.isSearchShowGemini(this);
+        boolean showGeminiDrawer = LawnchairPrefsHelper.isDrawerShowGemini(this);
         boolean showVoice = LawnchairPrefsHelper.isSearchShowVoice(this);
         boolean showLens = LawnchairPrefsHelper.isSearchShowLens(this);
         if (btnDrawerGemini != null) {
-            btnDrawerGemini.setVisibility((hasQuery || !isGoogle || !showGemini) ? View.GONE : View.VISIBLE);
+            btnDrawerGemini.setVisibility((hasQuery || !isGoogle || !showGeminiDrawer) ? View.GONE : View.VISIBLE);
         }
         if (btnDrawerMic != null) {
             btnDrawerMic.setVisibility((hasQuery || isLocalOnly || !showVoice) ? View.GONE : View.VISIBLE);
@@ -13033,23 +14569,37 @@ public class MainActivity extends Activity {
         int iconRes = UniversalSearchEngine.getSearchProviderIconRes(p);
         boolean isGoogle = (p == UniversalSearchEngine.PROVIDER_GOOGLE);
         boolean isLocalOnly = (p == UniversalSearchEngine.PROVIDER_LOCAL_ONLY);
-        int mutedTint = LauncherTheme.iconSecondary(LauncherTheme.isNightMode(this));
+        boolean isNightNow = LauncherTheme.isNightMode(this);
+        boolean pixelClean = LauncherTheme.getActiveSurfaceStyle(this) == LauncherTheme.SURFACE_PIXEL_CLEAN;
+        int mutedTint = LauncherTheme.iconSecondary(isNightNow);
+        int pixelCleanTint = isNightNow ? 0xFFE3E3E3 : 0xFF444746;
 
         String hint = isLocalOnly
                 ? "Search apps, math & commands"
-                : "Search " + pName + " & more";
+                : (isGoogle ? "Search web and more" : "Search " + pName + " & more");
         if (etDrawerSearch != null) {
             etDrawerSearch.setHint(hint);
         }
-        applyProviderIconStyle(ivDrawerSearchIcon, iconRes, pName, isLocalOnly, mutedTint);
+        applyProviderIconStyle(ivDrawerSearchIcon, iconRes, pName, isLocalOnly || pixelClean,
+                pixelClean ? pixelCleanTint : mutedTint);
         if (btnDrawerMic != null) {
-            if (isGoogle) btnDrawerMic.clearColorFilter();
-            else btnDrawerMic.setColorFilter(mutedTint);
+            if (isGoogle && !pixelClean) btnDrawerMic.clearColorFilter();
+            else btnDrawerMic.setColorFilter(pixelClean ? pixelCleanTint : mutedTint);
+        }
+        if (btnDrawerLens != null) {
+            if (isGoogle && !pixelClean) btnDrawerLens.clearColorFilter();
+            else btnDrawerLens.setColorFilter(pixelClean ? pixelCleanTint : mutedTint);
+        }
+        if (btnDrawerGemini != null && pixelClean) {
+            btnDrawerGemini.setColorFilter(pixelCleanTint);
         }
         syncDrawerActionButtonsVisibility(etDrawerSearch != null && etDrawerSearch.length() > 0);
         syncDrawerSearchCapsuleMode(false);
 
-        applyProviderIconStyle((ImageView) findViewById(R.id.btn_google_g), iconRes, pName, isLocalOnly, mutedTint);
+        boolean homeGlass = LauncherTheme.isLiquidGlass(this);
+        int homeGlassTint = isNightNow ? 0xFFF7FAFF : 0xFF202834;
+        applyProviderIconStyle((ImageView) findViewById(R.id.btn_google_g), iconRes, pName, isLocalOnly,
+                homeGlass ? homeGlassTint : mutedTint);
         View ivHomeAi = findViewById(R.id.btn_ai_mode);
         if (ivHomeAi != null) {
             ivHomeAi.setVisibility((isGoogle && LawnchairPrefsHelper.isSearchShowGemini(this)) ? View.VISIBLE : View.GONE);
@@ -13057,12 +14607,15 @@ public class MainActivity extends Activity {
         ImageView ivHomeMic = findViewById(R.id.btn_voice_search);
         if (ivHomeMic != null) {
             ivHomeMic.setVisibility((!isLocalOnly && LawnchairPrefsHelper.isSearchShowVoice(this)) ? View.VISIBLE : View.GONE);
-            if (isGoogle) ivHomeMic.clearColorFilter();
+            if (homeGlass) ivHomeMic.setColorFilter(homeGlassTint);
+            else if (isGoogle) ivHomeMic.clearColorFilter();
             else ivHomeMic.setColorFilter(mutedTint);
         }
         ImageView ivHomeLens = findViewById(R.id.btn_lens);
         if (ivHomeLens != null) {
             ivHomeLens.setVisibility((isGoogle && LawnchairPrefsHelper.isSearchShowLens(this)) ? View.VISIBLE : View.GONE);
+            if (homeGlass) ivHomeLens.setColorFilter(homeGlassTint);
+            else ivHomeLens.clearColorFilter();
         }
         TextView tvHomeHint = findViewById(R.id.tv_search_hint);
         if (tvHomeHint != null) {
@@ -13169,7 +14722,7 @@ public class MainActivity extends Activity {
         }
         List<AppInfo> baseList = (activeDrawerTab == ProfileHelper.TAB_WORK)
                 ? workAppsList
-                : ((activeDrawerTab == ProfileHelper.TAB_PRIVATE && isPrivateVaultUnlocked) ? privateAppsList : personalAppsList);
+                : personalAppsList;
 
         int[] counts = new int[7];
         for (AppInfo a : baseList) {
@@ -13202,7 +14755,11 @@ public class MainActivity extends Activity {
             tv.setTypeface(Typeface.create("sans-serif-medium", on ? Typeface.BOLD : Typeface.NORMAL));
             tv.setTextColor(on ? Color.WHITE : inactText);
             tv.setGravity(Gravity.CENTER);
-            tv.setBackground(LauncherTheme.makeRoundedRectDrawable(on ? actFill : inactFill, Color.TRANSPARENT, 16f * density, 0));
+            if (!on && LauncherTheme.isLiquidGlass(this)) {
+                tv.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 16f));
+            } else {
+                tv.setBackground(LauncherTheme.makeRoundedRectDrawable(on ? actFill : inactFill, Color.TRANSPARENT, 16f * density, 0));
+            }
             tv.setPadding(Math.round(12 * density), 0, Math.round(12 * density), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, pillH);
@@ -13316,7 +14873,11 @@ public class MainActivity extends Activity {
             LinearLayout chip = new LinearLayout(this);
             chip.setOrientation(LinearLayout.HORIZONTAL);
             chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setBackground(LauncherTheme.makeRoundedRectDrawable(pillFill, pillStroke, 17f * density, 0.8f * density));
+            if (LauncherTheme.isLiquidGlass(this)) {
+                chip.setBackground(LauncherTheme.makeSurfaceCardDrawable(this, isNight, 17f));
+            } else {
+                chip.setBackground(LauncherTheme.makeRoundedRectDrawable(pillFill, pillStroke, 17f * density, 0.8f * density));
+            }
             chip.setPadding(Math.round(7 * density), 0, Math.round(12 * density), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, pillH);
@@ -13541,7 +15102,7 @@ public class MainActivity extends Activity {
     }
 
     private void showDrawerFolderAppActionDialog(
-            final AppInfo app, final FolderInfo folder, final View anchorView, final PopupWindow folderPopup) {
+            final AppInfo app, final FolderInfo folder, final View anchorView, final FloatingGlassPopup folderPopup) {
         if (app == null || folder == null || folder.id == null) return;
         final String[] actions = new String[]{"Move to First", "Remove from Folder", "Add to Home", "App Info"};
         new AlertDialog.Builder(this)

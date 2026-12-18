@@ -65,6 +65,43 @@ public final class LawnchairPrefsHelper {
     // Home button gesture
     public static final String KEY_HOME_BUTTON_ACTION = "pref_lc_home_button_action"; // 0=Page 1, 1=Page 1 / Search, 2=Page 1 / Drawer
 
+    // Pixel Launcher parity & Private Space keys
+    public static final String KEY_OVERVIEW_SUGGESTIONS = "pref_px_overview_suggestions";
+    public static final String KEY_BLOCKED_SUGGESTION_PKGS = "pref_px_blocked_suggestion_pkgs";
+    public static final String KEY_SEARCH_SHOW_SHORTCUTS = "pref_px_search_shortcuts";
+    public static final String KEY_SEARCH_SHOW_SETTINGS_RESULTS = "pref_px_search_settings_results";
+    public static final String KEY_SEARCH_SHOW_PLAY_STORE = "pref_px_search_play_store";
+    public static final String KEY_SHOW_BROWSER_TABS = "pref_px_show_browser_tabs";
+    public static final String KEY_SHOW_LONG_APP_NAMES = "pref_px_show_long_app_names";
+    public static final String KEY_DRAWER_SHOW_SECTION_HEADERS = "pref_px_drawer_section_headers";
+    public static final String KEY_DRAWER_SHOW_GEMINI = "pref_px_drawer_show_gemini";
+    public static final String KEY_GLANCE_ALERTS = "pref_px_glance_alerts";
+    public static final String KEY_GLANCE_TIMERS_ALARMS = "pref_px_glance_timers_alarms";
+    public static final String KEY_GLANCE_SENSITIVE_LOCKSCREEN = "pref_px_glance_sensitive_lockscreen";
+    public static final String KEY_PRIVATE_HIDE_WHEN_LOCKED = "pref_px_private_hide_locked";
+    public static final String KEY_PRIVATE_AUTO_LOCK_MODE = "pref_px_private_auto_lock"; // 0=Screen locks, 1=After closing drawer, 2=Manual
+    public static final String KEY_FEED_PROVIDER_MODE = "pref_px_feed_provider"; // 0=Google Discover Overlay, 1=Open Google App Directly
+    public static final String KEY_THEMED_DRAWER_ICONS = "pref_lc_themed_drawer_icons";
+    public static final String KEY_WALLPAPER_ZOOM = "pref_lc_wallpaper_zoom";
+    public static final String KEY_TOP_SHADOW = "pref_lc_top_shadow";
+
+    // Drawer sizing, continuous icon corner roundness, App Lock & Glass blur tuning
+    public static final String KEY_DRAWER_ICON_SCALE = "pref_lc_drawer_icon_scale";
+    public static final String KEY_ICON_CORNER_ROUNDNESS_PCT = "pref_lc_icon_corner_roundness_pct";
+    public static final String KEY_APP_LOCK_RELOCK_MODE = "pref_px_app_lock_relock_mode"; // 0=Every launch, 1=Until screen locks
+    public static final String KEY_APP_LOCK_SHOW_BADGE = "pref_px_app_lock_show_badge";
+    public static final String KEY_GLASS_BLUR_STRENGTH_PCT = "pref_lc_glass_blur_strength_pct";
+
+    public static final int APP_LOCK_RELOCK_EVERY_LAUNCH = 0;
+    public static final int APP_LOCK_RELOCK_SCREEN_OFF = 1;
+
+    public static final int PRIVATE_AUTOLOCK_SCREEN_OFF = 0;
+    public static final int PRIVATE_AUTOLOCK_DRAWER_CLOSE = 1;
+    public static final int PRIVATE_AUTOLOCK_MANUAL = 2;
+
+    public static final int FEED_MODE_BUILTIN_DISCOVER = 0;
+    public static final int FEED_MODE_GOOGLE_APP = 1;
+
     public static final int STATUS_BAR_AUTO = 0;
     public static final int STATUS_BAR_LIGHT_ICONS = 1;
     public static final int STATUS_BAR_DARK_ICONS = 2;
@@ -373,6 +410,235 @@ public final class LawnchairPrefsHelper {
         if (action == HOME_BTN_SEARCH_ON_HOME) return "Open Search";
         if (action == HOME_BTN_DRAWER_ON_HOME) return "Open Drawer";
         return "Jump to Page 1";
+    }
+
+    public static boolean isOverviewSuggestionsEnabled(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_OVERVIEW_SUGGESTIONS, true);
+    }
+
+    public static void setOverviewSuggestionsEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_OVERVIEW_SUGGESTIONS, enabled).apply();
+    }
+
+    public static java.util.Set<String> getBlockedSuggestionPackages(Context c) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (c == null) return out;
+        try {
+            java.util.Set<String> raw = prefs(c).getStringSet(KEY_BLOCKED_SUGGESTION_PKGS, null);
+            if (raw != null) out.addAll(raw);
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    public static void setBlockedSuggestionPackages(Context c, java.util.Set<String> pkgs) {
+        if (c == null) return;
+        java.util.Set<String> copy = new java.util.HashSet<>();
+        if (pkgs != null) copy.addAll(pkgs);
+        prefs(c).edit().putStringSet(KEY_BLOCKED_SUGGESTION_PKGS, copy).apply();
+    }
+
+    public static boolean isSearchShowShortcuts(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_SEARCH_SHOW_SHORTCUTS, true);
+    }
+
+    public static void setSearchShowShortcuts(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_SEARCH_SHOW_SHORTCUTS, show).apply();
+    }
+
+    public static boolean isSearchShowSettingsResults(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_SEARCH_SHOW_SETTINGS_RESULTS, true);
+    }
+
+    public static void setSearchShowSettingsResults(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_SEARCH_SHOW_SETTINGS_RESULTS, show).apply();
+    }
+
+    public static boolean isSearchShowPlayStore(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_SEARCH_SHOW_PLAY_STORE, true);
+    }
+
+    public static void setSearchShowPlayStore(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_SEARCH_SHOW_PLAY_STORE, show).apply();
+    }
+
+    public static boolean isShowBrowserTabsEnabled(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_SHOW_BROWSER_TABS, false);
+    }
+
+    public static void setShowBrowserTabsEnabled(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_SHOW_BROWSER_TABS, show).apply();
+    }
+
+    public static boolean isShowLongAppNamesEnabled(Context c) {
+        if (c == null) return false;
+        if (prefs(c).contains(KEY_SHOW_LONG_APP_NAMES)) {
+            return prefs(c).getBoolean(KEY_SHOW_LONG_APP_NAMES, false);
+        }
+        return prefs(c).getBoolean(KEY_TWO_LINE_LABELS, false);
+    }
+
+    public static void setShowLongAppNamesEnabled(Context c, boolean show) {
+        if (c != null) {
+            prefs(c).edit()
+                    .putBoolean(KEY_SHOW_LONG_APP_NAMES, show)
+                    .putBoolean(KEY_TWO_LINE_LABELS, show)
+                    .apply();
+        }
+    }
+
+    public static boolean isDrawerShowSectionHeaders(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_DRAWER_SHOW_SECTION_HEADERS, false);
+    }
+
+    public static void setDrawerShowSectionHeaders(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_DRAWER_SHOW_SECTION_HEADERS, show).apply();
+    }
+
+    public static boolean isDrawerShowGemini(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_DRAWER_SHOW_GEMINI, false);
+    }
+
+    public static void setDrawerShowGemini(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_DRAWER_SHOW_GEMINI, show).apply();
+    }
+
+    public static boolean isGlanceAlertsEnabled(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_GLANCE_ALERTS, true);
+    }
+
+    public static void setGlanceAlertsEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_GLANCE_ALERTS, enabled).apply();
+    }
+
+    public static boolean isGlanceTimersAlarmsEnabled(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_GLANCE_TIMERS_ALARMS, true);
+    }
+
+    public static void setGlanceTimersAlarmsEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_GLANCE_TIMERS_ALARMS, enabled).apply();
+    }
+
+    public static boolean isGlanceSensitiveOnLockscreen(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_GLANCE_SENSITIVE_LOCKSCREEN, false);
+    }
+
+    public static void setGlanceSensitiveOnLockscreen(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_GLANCE_SENSITIVE_LOCKSCREEN, enabled).apply();
+    }
+
+    public static boolean isPrivateHideWhenLocked(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_PRIVATE_HIDE_WHEN_LOCKED, false);
+    }
+
+    public static void setPrivateHideWhenLocked(Context c, boolean hide) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_PRIVATE_HIDE_WHEN_LOCKED, hide).apply();
+    }
+
+    public static int getPrivateAutoLockMode(Context c) {
+        if (c == null) return PRIVATE_AUTOLOCK_SCREEN_OFF;
+        int v = prefs(c).getInt(KEY_PRIVATE_AUTO_LOCK_MODE, PRIVATE_AUTOLOCK_SCREEN_OFF);
+        return Math.max(0, Math.min(2, v));
+    }
+
+    public static void setPrivateAutoLockMode(Context c, int mode) {
+        if (c != null) prefs(c).edit().putInt(KEY_PRIVATE_AUTO_LOCK_MODE, Math.max(0, Math.min(2, mode))).apply();
+    }
+
+    public static String getPrivateAutoLockLabel(int mode) {
+        if (mode == PRIVATE_AUTOLOCK_DRAWER_CLOSE) return "Every time app drawer closes";
+        if (mode == PRIVATE_AUTOLOCK_MANUAL) return "Only when locked manually";
+        return "Only after device screen locks";
+    }
+
+    public static int getFeedProviderMode(Context c) {
+        return c == null ? FEED_MODE_BUILTIN_DISCOVER : prefs(c).getInt(KEY_FEED_PROVIDER_MODE, FEED_MODE_BUILTIN_DISCOVER);
+    }
+
+    public static void setFeedProviderMode(Context c, int mode) {
+        if (c != null) prefs(c).edit().putInt(KEY_FEED_PROVIDER_MODE, Math.max(0, Math.min(1, mode))).apply();
+    }
+
+    public static String getFeedProviderLabel(int mode) {
+        return mode == FEED_MODE_GOOGLE_APP ? "Open Google App directly" : "Pixel Discover Feed (Synced)";
+    }
+
+    public static boolean isThemedDrawerIconsEnabled(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_THEMED_DRAWER_ICONS, false);
+    }
+
+    public static void setThemedDrawerIconsEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_THEMED_DRAWER_ICONS, enabled).apply();
+    }
+
+    public static boolean isWallpaperZoomEnabled(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_WALLPAPER_ZOOM, true);
+    }
+
+    public static void setWallpaperZoomEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_WALLPAPER_ZOOM, enabled).apply();
+    }
+
+    public static boolean isTopShadowEnabled(Context c) {
+        return c != null && prefs(c).getBoolean(KEY_TOP_SHADOW, false);
+    }
+
+    public static void setTopShadowEnabled(Context c, boolean enabled) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_TOP_SHADOW, enabled).apply();
+    }
+
+    public static float getDrawerIconScale(Context c) {
+        if (c == null) return 1.0f;
+        return Math.max(0.70f, Math.min(1.30f, prefs(c).getFloat(KEY_DRAWER_ICON_SCALE, 1.0f)));
+    }
+
+    public static void setDrawerIconScale(Context c, float scale) {
+        if (c != null) {
+            prefs(c).edit().putFloat(KEY_DRAWER_ICON_SCALE, Math.max(0.70f, Math.min(1.30f, scale))).apply();
+        }
+    }
+
+    public static int getIconCornerRoundnessPct(Context c) {
+        if (c == null) return 100;
+        int shape = prefs(c).getInt("pref_icon_shape", IconNormalizer.SHAPE_CIRCLE);
+        int defPct = shape == IconNormalizer.SHAPE_ROUNDED_SQUARE ? 38
+                : (shape == IconNormalizer.SHAPE_SQUIRCLE ? 66 : 100);
+        return Math.max(8, Math.min(100, prefs(c).getInt(KEY_ICON_CORNER_ROUNDNESS_PCT, defPct)));
+    }
+
+    public static void setIconCornerRoundnessPct(Context c, int pct) {
+        if (c != null) {
+            prefs(c).edit().putInt(KEY_ICON_CORNER_ROUNDNESS_PCT, Math.max(8, Math.min(100, pct))).apply();
+        }
+    }
+
+    public static int getAppLockRelockMode(Context c) {
+        if (c == null) return APP_LOCK_RELOCK_EVERY_LAUNCH;
+        int m = prefs(c).getInt(KEY_APP_LOCK_RELOCK_MODE, APP_LOCK_RELOCK_EVERY_LAUNCH);
+        return m == APP_LOCK_RELOCK_SCREEN_OFF ? APP_LOCK_RELOCK_SCREEN_OFF : APP_LOCK_RELOCK_EVERY_LAUNCH;
+    }
+
+    public static void setAppLockRelockMode(Context c, int mode) {
+        if (c != null) {
+            prefs(c).edit().putInt(KEY_APP_LOCK_RELOCK_MODE,
+                    mode == APP_LOCK_RELOCK_SCREEN_OFF ? APP_LOCK_RELOCK_SCREEN_OFF : APP_LOCK_RELOCK_EVERY_LAUNCH).apply();
+        }
+    }
+
+    public static boolean isAppLockShowBadge(Context c) {
+        return c == null || prefs(c).getBoolean(KEY_APP_LOCK_SHOW_BADGE, true);
+    }
+
+    public static void setAppLockShowBadge(Context c, boolean show) {
+        if (c != null) prefs(c).edit().putBoolean(KEY_APP_LOCK_SHOW_BADGE, show).apply();
+    }
+
+    public static int getGlassBlurStrengthPct(Context c) {
+        if (c == null) return 100;
+        return Math.max(60, Math.min(140, prefs(c).getInt(KEY_GLASS_BLUR_STRENGTH_PCT, 100)));
+    }
+
+    public static void setGlassBlurStrengthPct(Context c, int pct) {
+        if (c != null) prefs(c).edit().putInt(KEY_GLASS_BLUR_STRENGTH_PCT, Math.max(60, Math.min(140, pct))).apply();
     }
 
     public static void restartLauncher(final Activity activity) {

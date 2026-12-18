@@ -108,7 +108,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Choose Pixel Clean, frosted Liquid Glass, or pitch-black AMOLED Minimal"
+                    android:text="Choose Pixel Clean, Pixel Blur, or pitch-black AMOLED Minimal"
                     android:textColor="@color/text_on_surface_secondary"
                     android:textSize="12sp"
                     android:layout_marginTop="2dp"
@@ -141,7 +141,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center"
-                        android:text="Liquid Glass"
+                        android:text="Pixel Blur"
                         android:textSize="12sp"
                         android:fontFamily="sans-serif-medium"
                         android:background="@drawable/pill_inactive_bg"

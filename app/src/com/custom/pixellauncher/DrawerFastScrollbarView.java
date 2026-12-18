@@ -18,6 +18,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.AbsListView;
 import android.widget.GridView;
 import android.widget.ListAdapter;
+import android.widget.ListView;
 
 /**
  * Modern Android 17 Material You Expressive rounded pill scrollbar & fast-scrubber
@@ -38,7 +39,7 @@ public class DrawerFastScrollbarView extends View {
     private final float restThumbHeightPx;
     private final float activeThumbHeightPx;
     private final float rightMarginPx;
-    private final float topTrackMarginPx;
+    private float topTrackMarginPx;
     private final float touchStripWidthPx;
     private final float bubbleSizePx;
 
@@ -53,7 +54,8 @@ public class DrawerFastScrollbarView extends View {
     private int bubbleBgColor = 0xFF0842A0;
     private int bubbleTextColor = 0xFFD3E3FD;
 
-    private GridView gridView;
+    private AbsListView gridView;
+    private DrawerListAdapter drawerListAdapter;
     private AppAdapter appAdapter;
     private AbsListView.OnScrollListener externalScrollListener;
     private boolean scrollable = false;
@@ -92,7 +94,7 @@ public class DrawerFastScrollbarView extends View {
 
         letterPaint.setTextAlign(Paint.Align.CENTER);
         letterPaint.setTextSize(22f * density);
-        letterPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        letterPaint.setTypeface(LauncherTheme.resolveSystemTypeface(context, true, true, false));
 
         bubbleShadowPaint.setColor(0x28000000);
         applyTheme(context, LauncherTheme.isNightMode(context));
@@ -103,6 +105,12 @@ public class DrawerFastScrollbarView extends View {
         thumbActiveColor = LauncherTheme.scrollbarActiveColor(context, isNight);
         bubbleBgColor = LauncherTheme.accentContainer(context, isNight);
         bubbleTextColor = LauncherTheme.onAccentContainer(context, isNight);
+        letterPaint.setTypeface(LauncherTheme.resolveSystemTypeface(context, true, true, false));
+        invalidate();
+    }
+
+    public void setTopInsetPx(float topInsetPx) {
+        this.topTrackMarginPx = Math.max(8f * density, topInsetPx);
         invalidate();
     }
 
@@ -123,12 +131,22 @@ public class DrawerFastScrollbarView extends View {
         this.externalScrollListener = l;
     }
 
+    public void attachToListView(final ListView lv, DrawerListAdapter listAdapter, AppAdapter appAdapter) {
+        this.drawerListAdapter = listAdapter;
+        attachInternal(lv, appAdapter);
+    }
+
     public void attachToGridView(final GridView gv, AppAdapter adapter) {
-        this.gridView = gv;
+        this.drawerListAdapter = null;
+        attachInternal(gv, adapter);
+    }
+
+    private void attachInternal(final AbsListView lv, AppAdapter adapter) {
+        this.gridView = lv;
         this.appAdapter = adapter;
-        if (gv == null) return;
-        gv.setVerticalScrollBarEnabled(false);
-        gv.setOnScrollListener(new AbsListView.OnScrollListener() {
+        if (lv == null) return;
+        lv.setVerticalScrollBarEnabled(false);
+        lv.setOnScrollListener(new AbsListView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(AbsListView view, int scrollState) {
                 if (scrollState != SCROLL_STATE_IDLE) {
@@ -155,7 +173,7 @@ public class DrawerFastScrollbarView extends View {
                 }
             }
         });
-        gv.post(new Runnable() {
+        lv.post(new Runnable() {
             @Override
             public void run() {
                 syncFromGrid();
@@ -195,6 +213,46 @@ public class DrawerFastScrollbarView extends View {
                 && localY <= getHeight();
     }
 
+    private int resolveNumCols() {
+        if (gridView instanceof GridView) {
+            return Math.max(1, ((GridView) gridView).getNumColumns());
+        }
+        return drawerListAdapter != null ? Math.max(1, drawerListAdapter.getNumColumns()) : 4;
+    }
+
+    private int estimateAppRowHeightPx() {
+        if (gridView == null) return Math.round(92f * density);
+        if (gridView instanceof ListView) {
+            ListView lv = (ListView) gridView;
+            int first = lv.getFirstVisiblePosition();
+            int hdrs = lv.getHeaderViewsCount();
+            int ftrStart = lv.getCount() - lv.getFooterViewsCount();
+            for (int i = 0; i < lv.getChildCount(); i++) {
+                int pos = first + i;
+                if (pos >= hdrs && pos < ftrStart) {
+                    int h = lv.getChildAt(i).getHeight();
+                    if (h > 0) return h;
+                }
+            }
+            return Math.round(98f * density);
+        }
+        View firstChild = gridView.getChildAt(0);
+        int h = firstChild != null ? firstChild.getHeight() : 0;
+        return h > 0 ? h : Math.round(92f * density);
+    }
+
+    private int getListHeaderHeightPx() {
+        if (!(gridView instanceof ListView)) return 0;
+        ListView lv = (ListView) gridView;
+        int hdrs = lv.getHeaderViewsCount();
+        if (hdrs == 0) return 0;
+        if (lv.getFirstVisiblePosition() == 0 && lv.getChildCount() > 0) {
+            View v = lv.getChildAt(0);
+            if (v != null && v.getHeight() > 0) return v.getHeight();
+        }
+        return Math.round(108f * density);
+    }
+
     private void syncFromGrid() {
         if (gridView == null || gridView.getCount() == 0 || gridView.getChildCount() == 0) {
             scrollable = false;
@@ -203,21 +261,39 @@ public class DrawerFastScrollbarView extends View {
             return;
         }
 
-        int numCols = Math.max(1, gridView.getNumColumns());
-        int totalCount = gridView.getCount();
-        int totalRows = (totalCount + numCols - 1) / numCols;
+        int numCols = resolveNumCols();
+        int rowH = estimateAppRowHeightPx();
+        if (rowH <= 0) return;
 
-        View firstChild = gridView.getChildAt(0);
-        int childH = firstChild != null ? firstChild.getHeight() : 0;
-        if (childH <= 0) return;
-
-        int vSpacing = Math.max(0, gridView.getVerticalSpacing());
-        int rowPitch = childH + vSpacing;
+        float currentScrollPx;
+        float totalContentPx;
         int firstPos = gridView.getFirstVisiblePosition();
-        int firstRow = firstPos / numCols;
-        int scrolledInRow = (gridView.getPaddingTop() - firstChild.getTop());
+        View firstChild = gridView.getChildAt(0);
+        int scrolledInFirst = firstChild != null ? (gridView.getPaddingTop() - firstChild.getTop()) : 0;
 
-        float totalContentPx = Math.max(0f, totalRows * childH + Math.max(0, totalRows - 1) * vSpacing + gridView.getPaddingTop() + gridView.getPaddingBottom());
+        if (gridView instanceof ListView) {
+            ListView lv = (ListView) gridView;
+            int hdrs = lv.getHeaderViewsCount();
+            int appRows = drawerListAdapter != null ? drawerListAdapter.getCount()
+                    : Math.max(0, lv.getCount() - hdrs - lv.getFooterViewsCount());
+            int hdrH = getListHeaderHeightPx();
+            int footerH = lv.getFooterViewsCount() > 0 ? Math.round(92f * density) : 0;
+            if (firstPos < hdrs) {
+                currentScrollPx = Math.max(0f, scrolledInFirst);
+            } else {
+                currentScrollPx = Math.max(0f, hdrH + (firstPos - hdrs) * rowH + scrolledInFirst);
+            }
+            totalContentPx = Math.max(0f, hdrH + appRows * rowH + footerH + lv.getPaddingTop() + lv.getPaddingBottom());
+        } else {
+            int totalCount = gridView.getCount();
+            int totalRows = (totalCount + numCols - 1) / numCols;
+            int vSpacing = Math.max(0, ((GridView) gridView).getVerticalSpacing());
+            int rowPitch = rowH + vSpacing;
+            int firstRow = firstPos / numCols;
+            totalContentPx = Math.max(0f, totalRows * rowH + Math.max(0, totalRows - 1) * vSpacing + gridView.getPaddingTop() + gridView.getPaddingBottom());
+            currentScrollPx = Math.max(0f, firstRow * rowPitch + scrolledInFirst);
+        }
+
         float viewportPx = gridView.getHeight();
         float maxScrollPx = totalContentPx - viewportPx;
 
@@ -231,12 +307,11 @@ public class DrawerFastScrollbarView extends View {
 
         boolean wasScrollable = scrollable;
         scrollable = true;
-        float currentScrollPx = Math.max(0f, firstRow * rowPitch + scrolledInRow);
         scrollFraction = clamp(currentScrollPx / maxScrollPx, 0f, 1f);
 
         if (!wasScrollable && visibilityAlpha < 0.45f) {
             visibilityAlpha = 0.45f;
-        } else if (gridView.getFirstVisiblePosition() > 0 || scrolledInRow > 2) {
+        } else if (gridView.getFirstVisiblePosition() > 0 || scrolledInFirst > 2) {
             wakeUpScrollbar();
             scheduleFadeToRest();
         }
@@ -355,54 +430,64 @@ public class DrawerFastScrollbarView extends View {
         float trackBottom = Math.max(trackTop + thumbH + 1f, getHeight() - bottomInsetPx);
         float travel = Math.max(1f, trackBottom - trackTop - thumbH);
 
-        // Map top/bottom thumb zone cleanly to [0..1] so bottom apps (e.g. YouTube) remain above gesture bar
         float rawFrac = (touchY - trackTop - (thumbH * 0.5f)) / travel;
         float frac = clamp((rawFrac - 0.03f) / 0.91f, 0f, 1f);
         scrollFraction = frac;
 
-        ListAdapter adapter = gridView.getAdapter();
-        int totalCount = adapter != null ? adapter.getCount() : 0;
+        int totalCount = appAdapter != null ? appAdapter.getCount()
+                : (gridView.getAdapter() != null ? gridView.getAdapter().getCount() : 0);
         if (totalCount > 0) {
-            int numCols = Math.max(1, gridView.getNumColumns());
+            int numCols = resolveNumCols();
             int totalRows = (totalCount + numCols - 1) / numCols;
 
-            View firstChild = gridView.getChildAt(0);
-            int childH = firstChild != null ? firstChild.getHeight() : Math.round(92f * density);
-            int vSpacing = Math.max(0, gridView.getVerticalSpacing());
-            int rowPitch = Math.max(1, childH + vSpacing);
+            int rowH = estimateAppRowHeightPx();
+            int vSpacing = (gridView instanceof GridView) ? Math.max(0, ((GridView) gridView).getVerticalSpacing()) : 0;
+            int rowPitch = Math.max(1, rowH + vSpacing);
             int padTop = gridView.getPaddingTop();
             int padBottom = gridView.getPaddingBottom();
             int viewportH = Math.max(1, gridView.getHeight());
-            int totalContentPx = Math.max(0, totalRows * childH + Math.max(0, totalRows - 1) * vSpacing + padTop + padBottom);
+            int hdrH = getListHeaderHeightPx();
+            int footerH = (gridView instanceof ListView && ((ListView) gridView).getFooterViewsCount() > 0)
+                    ? Math.round(92f * density) : 0;
+            int totalContentPx = Math.max(0, hdrH + totalRows * rowH + Math.max(0, totalRows - 1) * vSpacing + footerH + padTop + padBottom);
             int maxScrollPx = Math.max(0, totalContentPx - viewportH);
 
-            // Map full [0..1] finger range across EVERY app [0 .. totalCount - 1] (A through Z/Y)
             int targetAppIndex = Math.round(frac * (totalCount - 1));
             targetAppIndex = Math.max(0, Math.min(totalCount - 1, targetAppIndex));
             int targetRow = targetAppIndex / numCols;
-            float rowTopPx = padTop + targetRow * rowPitch;
-            float anchorTopInViewport = lerp(padTop, Math.max(padTop, viewportH - padBottom - childH), frac);
+            float rowTopPx = padTop + hdrH + targetRow * rowPitch;
+            float anchorTopInViewport = lerp(padTop, Math.max(padTop, viewportH - padBottom - rowH), frac);
             int targetScrollPx = Math.round(clamp(rowTopPx - anchorTopInViewport, 0f, maxScrollPx));
 
-            int currentFirstRow = gridView.getFirstVisiblePosition() / numCols;
-            int scrolledInRow = firstChild != null ? (padTop - firstChild.getTop()) : 0;
-            int currentScrollPx = Math.max(0, currentFirstRow * rowPitch + scrolledInRow);
+            View firstChild = gridView.getChildAt(0);
+            int firstPos = gridView.getFirstVisiblePosition();
+            int scrolledInFirst = firstChild != null ? (padTop - firstChild.getTop()) : 0;
+            int currentScrollPx;
+            if (gridView instanceof ListView) {
+                int hdrs = ((ListView) gridView).getHeaderViewsCount();
+                currentScrollPx = (firstPos < hdrs)
+                        ? Math.max(0, scrolledInFirst)
+                        : Math.max(0, hdrH + (firstPos - hdrs) * rowH + scrolledInFirst);
+            } else {
+                int currentFirstRow = firstPos / numCols;
+                currentScrollPx = Math.max(0, currentFirstRow * rowPitch + scrolledInFirst);
+            }
 
             int maxStep = Math.max(48, Math.round(viewportH * 0.45f));
             if (frac >= 0.99f) {
                 int guard = 0;
-                while (gridView.canScrollVertically(1) && guard++ < 24) {
+                while (gridView.canScrollVertically(1) && guard++ < 28) {
                     gridView.scrollListBy(maxStep);
                 }
             } else if (frac <= 0.01f) {
                 int guard = 0;
-                while (gridView.canScrollVertically(-1) && guard++ < 24) {
+                while (gridView.canScrollVertically(-1) && guard++ < 28) {
                     gridView.scrollListBy(-maxStep);
                 }
             } else {
                 int remaining = targetScrollPx - currentScrollPx;
                 int guard = 0;
-                while (remaining != 0 && guard++ < 24) {
+                while (remaining != 0 && guard++ < 28) {
                     if (remaining > 0 && !gridView.canScrollVertically(1)) break;
                     if (remaining < 0 && !gridView.canScrollVertically(-1)) break;
                     int step = (remaining > 0) ? Math.min(remaining, maxStep) : Math.max(remaining, -maxStep);
@@ -411,9 +496,9 @@ public class DrawerFastScrollbarView extends View {
                 }
             }
 
-            Object item = adapter.getItem(targetAppIndex);
-            if (item instanceof AppInfo) {
-                String ch = AppAdapter.getSectionLetter((AppInfo) item);
+            AppInfo item = appAdapter != null ? appAdapter.getItem(targetAppIndex) : null;
+            if (item != null) {
+                String ch = AppAdapter.getSectionLetter(item);
                 if (!ch.equals(currentLetter)) {
                     currentLetter = ch;
                     if (!initialTouch) {

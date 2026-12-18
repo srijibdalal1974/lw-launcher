@@ -38,6 +38,8 @@ public final class WidgetStackHelper {
         private float downY;
         private float deltaY;
         private boolean isVerticalSwipe = false;
+        private int activeSwipeDir = 0;
+        private UiMotion.SpringHandle activeSpring;
         private boolean roundedCornersEnabled = true;
         private float cornerRadiusPx;
         private StackPageChangeListener pageChangeListener;
@@ -101,11 +103,15 @@ public final class WidgetStackHelper {
             }
             if (stackedChildViews.isEmpty()) return;
 
+            cancelStackSpring();
             this.activeIndex = Math.max(0, Math.min(stackedChildViews.size() - 1, initialActiveIndex));
             for (int i = 0; i < stackedChildViews.size(); i++) {
                 View child = stackedChildViews.get(i);
                 child.setVisibility(i == activeIndex ? VISIBLE : GONE);
                 child.setTranslationY(0f);
+                child.setTranslationZ(i == activeIndex ? 2f : 0f);
+                child.setScaleX(1f);
+                child.setScaleY(1f);
                 child.setAlpha(i == activeIndex ? 1f : 0f);
                 addView(child);
             }
@@ -161,39 +167,97 @@ public final class WidgetStackHelper {
             }
         }
 
-        public void showStackPage(int targetIdx, int animDirection) {
-            int count = stackedChildViews.size();
+        private void cancelStackSpring() {
+            if (activeSpring != null) {
+                activeSpring.cancel();
+                activeSpring = null;
+            }
+        }
+
+        public void showStackPage(int targetIdx, final int animDirection) {
+            final int count = stackedChildViews.size();
             if (count <= 1) return;
-            int clamped = ((targetIdx % count) + count) % count;
+            final int clamped = ((targetIdx % count) + count) % count;
             if (clamped == activeIndex) return;
 
-            final View oldView = stackedChildViews.get(activeIndex);
+            cancelStackSpring();
+            final int prevIdx = activeIndex;
+            final View oldView = stackedChildViews.get(prevIdx);
             final View newView = stackedChildViews.get(clamped);
             activeIndex = clamped;
-            float h = Math.max(80f, getHeight() * 0.28f);
 
-            oldView.animate()
-                    .translationY(animDirection > 0 ? -h : h)
-                    .alpha(0f)
-                    .setDuration(150L)
-                    .withEndAction(new Runnable() {
-                        @Override
-                        public void run() {
-                            oldView.setVisibility(GONE);
-                            oldView.setTranslationY(0f);
-                            oldView.setAlpha(1f);
-                        }
-                    })
-                    .start();
+            for (int i = 0; i < count; i++) {
+                if (i != prevIdx && i != clamped) {
+                    View v = stackedChildViews.get(i);
+                    v.setVisibility(GONE);
+                    v.setTranslationY(0f);
+                    v.setScaleX(1f);
+                    v.setScaleY(1f);
+                    v.setAlpha(0f);
+                }
+            }
+
+            final float travel = Math.max(88f, getHeight() * 0.36f);
+            final float startOldY = oldView.getTranslationY();
+            final float startOldS = oldView.getScaleX() > 0.2f ? oldView.getScaleX() : 1f;
+            final float startOldA = oldView.getAlpha();
+            final float startNewY = (newView.getVisibility() == VISIBLE)
+                    ? newView.getTranslationY()
+                    : (animDirection > 0 ? travel : -travel);
+            final float startNewS = (newView.getVisibility() == VISIBLE && newView.getScaleX() > 0.2f)
+                    ? newView.getScaleX()
+                    : 0.92f;
+            final float startNewA = (newView.getVisibility() == VISIBLE) ? newView.getAlpha() : 0.35f;
 
             newView.setVisibility(VISIBLE);
-            newView.setAlpha(0f);
-            newView.setTranslationY(animDirection > 0 ? h : -h);
-            newView.animate()
-                    .translationY(0f)
-                    .alpha(1f)
-                    .setDuration(180L)
-                    .start();
+            oldView.setVisibility(VISIBLE);
+            oldView.setTranslationZ(1f);
+            newView.setTranslationZ(4f);
+            dotsBar.bringToFront();
+
+            UiMotion.performThresholdHaptic(this, false);
+            DisplayRefreshHelper.requestInteractiveBoost(getContext(), true);
+            activeSpring = UiMotion.startSpring(
+                    0f, 1f, 0f, 340f, 0.78f, 0.004f,
+                    new UiMotion.SpringListener() {
+                        @Override
+                        public void onUpdate(float t) {
+                            float clampedT = Math.max(0f, Math.min(1.12f, t));
+                            float oldTargetY = (animDirection > 0) ? -travel : travel;
+                            oldView.setTranslationY(startOldY + (oldTargetY - startOldY) * clampedT);
+                            float os = startOldS + (0.92f - startOldS) * Math.min(1f, clampedT);
+                            oldView.setScaleX(os);
+                            oldView.setScaleY(os);
+                            oldView.setAlpha(Math.max(0f, startOldA * (1f - clampedT * 1.15f)));
+
+                            newView.setTranslationY(startNewY * (1f - clampedT));
+                            float ns = startNewS + (1.0f - startNewS) * clampedT;
+                            newView.setScaleX(ns);
+                            newView.setScaleY(ns);
+                            newView.setAlpha(Math.max(0f, Math.min(1f, startNewA + (1f - startNewA) * clampedT * 1.25f)));
+                        }
+
+                        @Override
+                        public void onEnd(boolean canceled) {
+                            activeSpring = null;
+                            DisplayRefreshHelper.requestInteractiveBoost(getContext(), false);
+                            if (!canceled) {
+                                oldView.setVisibility(GONE);
+                                oldView.setTranslationY(0f);
+                                oldView.setTranslationZ(0f);
+                                oldView.setScaleX(1f);
+                                oldView.setScaleY(1f);
+                                oldView.setAlpha(0f);
+
+                                newView.setVisibility(VISIBLE);
+                                newView.setTranslationY(0f);
+                                newView.setTranslationZ(2f);
+                                newView.setScaleX(1f);
+                                newView.setScaleY(1f);
+                                newView.setAlpha(1f);
+                            }
+                        }
+                    });
 
             refreshDots();
             if (pageChangeListener != null) {
@@ -257,23 +321,97 @@ public final class WidgetStackHelper {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (stackedChildViews.size() <= 1) return super.onTouchEvent(ev);
+            int count = stackedChildViews.size();
+            if (count <= 1) return super.onTouchEvent(ev);
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_MOVE && isVerticalSwipe) {
+                cancelStackSpring();
                 deltaY = ev.getRawY() - downY;
+                int dir = (deltaY < 0f) ? 1 : -1;
+                int peekIdx = ((activeIndex + dir) % count + count) % count;
+                if (activeSwipeDir != dir) {
+                    activeSwipeDir = dir;
+                    for (int i = 0; i < count; i++) {
+                        if (i != activeIndex && i != peekIdx) {
+                            stackedChildViews.get(i).setVisibility(GONE);
+                        }
+                    }
+                }
+                float span = Math.max(120f, getHeight() * 0.42f);
+                float p = Math.min(1f, Math.abs(deltaY) / span);
                 View cur = stackedChildViews.get(activeIndex);
-                float damp = Math.max(-60f, Math.min(60f, deltaY * 0.25f));
+                View peek = stackedChildViews.get(peekIdx);
+                float damp = deltaY * 0.46f;
+                cur.setVisibility(VISIBLE);
                 cur.setTranslationY(damp);
+                float curS = 1f - 0.08f * p;
+                cur.setScaleX(curS);
+                cur.setScaleY(curS);
+                cur.setAlpha(1f - 0.35f * p);
+                cur.setTranslationZ(1f);
+
+                peek.setVisibility(VISIBLE);
+                peek.setTranslationY((dir > 0 ? span : -span) * (1f - p) * 0.55f);
+                float peekS = 0.92f + 0.08f * p;
+                peek.setScaleX(peekS);
+                peek.setScaleY(peekS);
+                peek.setAlpha(0.35f + 0.65f * p);
+                peek.setTranslationZ(4f);
+                dotsBar.bringToFront();
                 return true;
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                 if (isVerticalSwipe) {
                     isVerticalSwipe = false;
-                    View cur = stackedChildViews.get(activeIndex);
-                    cur.animate().translationY(0f).setDuration(120L).start();
                     float threshold = Math.max(touchSlop * 2.2f, getHeight() * 0.14f);
                     if (act == MotionEvent.ACTION_UP && Math.abs(deltaY) > threshold) {
                         int dir = (deltaY < 0f) ? 1 : -1;
+                        activeSwipeDir = 0;
                         showStackPage(activeIndex + dir, dir);
+                    } else {
+                        int prevDir = activeSwipeDir;
+                        activeSwipeDir = 0;
+                        final View cur = stackedChildViews.get(activeIndex);
+                        final int peekIdx = (prevDir != 0) ? (((activeIndex + prevDir) % count + count) % count) : -1;
+                        final View peek = (peekIdx >= 0 && peekIdx != activeIndex) ? stackedChildViews.get(peekIdx) : null;
+                        final float sy = cur.getTranslationY();
+                        final float ss = cur.getScaleX() > 0.2f ? cur.getScaleX() : 1f;
+                        final float sa = cur.getAlpha();
+                        cancelStackSpring();
+                        activeSpring = UiMotion.startSpring(
+                                0f, 1f, 0f, 340f, 0.78f, 0.004f,
+                                new UiMotion.SpringListener() {
+                                    @Override
+                                    public void onUpdate(float t) {
+                                        float inv = 1f - t;
+                                        cur.setTranslationY(sy * inv);
+                                        float cs = ss + (1f - ss) * t;
+                                        cur.setScaleX(cs);
+                                        cur.setScaleY(cs);
+                                        cur.setAlpha(sa + (1f - sa) * t);
+                                        if (peek != null) {
+                                            peek.setAlpha(peek.getAlpha() * Math.max(0f, inv));
+                                        }
+                                    }
+
+                                    @Override
+                                    public void onEnd(boolean canceled) {
+                                        activeSpring = null;
+                                        if (!canceled) {
+                                            cur.setTranslationY(0f);
+                                            cur.setTranslationZ(2f);
+                                            cur.setScaleX(1f);
+                                            cur.setScaleY(1f);
+                                            cur.setAlpha(1f);
+                                            if (peek != null) {
+                                                peek.setVisibility(GONE);
+                                                peek.setTranslationY(0f);
+                                                peek.setScaleX(1f);
+                                                peek.setScaleY(1f);
+                                                peek.setAlpha(0f);
+                                            }
+                                        }
+                                    }
+                                });
                     }
                     return true;
                 }

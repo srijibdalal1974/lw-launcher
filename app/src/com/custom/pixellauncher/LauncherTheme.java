@@ -9,6 +9,17 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.ComposeShader;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -24,14 +35,16 @@ import android.widget.TextView;
  * Resolves system Dark/Light mode, Android 12–17 Material You dynamic palette tokens,
  * and chooseable Android 12–17 Visual Surface Styles:
  * - SURFACE_PIXEL_CLEAN  (0): Standard Material You / Pixel Clean surface (Android 12–17 default)
- * - SURFACE_LIQUID_GLASS (1): Translucent frosted glass sheen + specular hairline rims + deep backdrop blur
+ * - SURFACE_LIQUID_GLASS (1): Pixel Blur — clean Material You matte acrylic blur + subtle tonal frost
  * - SURFACE_AMOLED_MINIMAL (2): True pitch-black OLED / high-contrast crisp minimal surfaces (strictly enforced as 100% solid on Android 11)
+ * - SURFACE_LIQUID_GLASS_IOS (3): iOS 26/27 Liquid Glass — real AGSL optical lens refraction, edge mirroring, dynamic light flip
  */
 public final class LauncherTheme {
 
     public static final int SURFACE_PIXEL_CLEAN = 0;
     public static final int SURFACE_LIQUID_GLASS = 1;
     public static final int SURFACE_AMOLED_MINIMAL = 2;
+    public static final int SURFACE_LIQUID_GLASS_IOS = 3;
 
     private static final String PREFS_NAME = "PixelLauncherPrefs";
     public static final String PREF_KEY_SURFACE_STYLE = "pref_surface_style";
@@ -44,6 +57,7 @@ public final class LauncherTheme {
     public static void invalidateWallpaperCache() {
         cachedApi30Seed = Color.TRANSPARENT;
         cachedApi30SeedTimeMs = 0L;
+        LiquidGlassEngine.invalidateWallpaperBackdrop();
     }
 
     public static int getApi30WallpaperSeed(Context context) {
@@ -206,21 +220,18 @@ public final class LauncherTheme {
     }
 
     public static boolean isSurfaceStyleSupported() {
-        return Build.VERSION.SDK_INT >= 31;
+        return Build.VERSION.SDK_INT >= 30;
     }
 
     public static int getActiveSurfaceStyle(Context context) {
-        if (Build.VERSION.SDK_INT < 31) {
-            // Android 11 has no system window blur; strictly enforce solid AMOLED Minimal
-            return SURFACE_AMOLED_MINIMAL;
-        }
         if (context == null) {
             return SURFACE_PIXEL_CLEAN;
         }
         try {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             int mode = sp.getInt(PREF_KEY_SURFACE_STYLE, SURFACE_PIXEL_CLEAN);
-            if (mode == SURFACE_LIQUID_GLASS || mode == SURFACE_AMOLED_MINIMAL) {
+            if (mode == SURFACE_LIQUID_GLASS || mode == SURFACE_AMOLED_MINIMAL
+                    || mode == SURFACE_LIQUID_GLASS_IOS) {
                 return mode;
             }
         } catch (Throwable ignored) {}
@@ -229,9 +240,8 @@ public final class LauncherTheme {
 
     public static void setActiveSurfaceStyle(Context context, int style) {
         if (context == null) return;
-        int clamped = (!isSurfaceStyleSupported())
-                ? SURFACE_AMOLED_MINIMAL
-                : ((style == SURFACE_LIQUID_GLASS || style == SURFACE_AMOLED_MINIMAL) ? style : SURFACE_PIXEL_CLEAN);
+        int clamped = (style == SURFACE_LIQUID_GLASS || style == SURFACE_AMOLED_MINIMAL
+                || style == SURFACE_LIQUID_GLASS_IOS) ? style : SURFACE_PIXEL_CLEAN;
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putInt(PREF_KEY_SURFACE_STYLE, clamped)
@@ -250,9 +260,138 @@ public final class LauncherTheme {
     }
 
     public static String getSurfaceStyleLabel(int style) {
-        if (style == SURFACE_LIQUID_GLASS) return "Liquid Glass";
+        if (style == SURFACE_LIQUID_GLASS) return "Pixel Blur";
+        if (style == SURFACE_LIQUID_GLASS_IOS) return "Liquid Glass iOS";
         if (style == SURFACE_AMOLED_MINIMAL) return "AMOLED Minimal";
         return "Pixel Clean";
+    }
+
+    public static int blendArgb(int from, int to, float ratio) {
+        float t = Math.max(0f, Math.min(1f, ratio));
+        float inv = 1f - t;
+        int a = Math.round(Color.alpha(from) * inv + Color.alpha(to) * t);
+        int r = Math.round(Color.red(from) * inv + Color.red(to) * t);
+        int g = Math.round(Color.green(from) * inv + Color.green(to) * t);
+        int b = Math.round(Color.blue(from) * inv + Color.blue(to) * t);
+        return Color.argb(a, r, g, b);
+    }
+
+    public static void applyAdaptiveInkPolarity(Context context, View root, boolean isLightBackdrop) {
+        if (root == null) return;
+        final int fg = isLightBackdrop ? 0xFF101824 : 0xFFF7FAFF;
+        final int fgSub = isLightBackdrop ? 0xD21E2938 : 0xDDF0F5FC;
+        final int shadowCol = isLightBackdrop ? 0x30FFFFFF : 0x6A000000;
+        final float shadowR = isLightBackdrop ? 1.2f : 3.2f;
+        applyAdaptiveInkRecursive(context, root, fg, fgSub, shadowCol, shadowR, false);
+    }
+
+    private static void applyAdaptiveInkRecursive(
+            Context context, View v, int fg, int fgSub, int shadowCol, float shadowR, boolean skipImages) {
+        if (v == null) return;
+        int id = v.getId();
+        if (id == R.id.card_wallpaper_current
+                || id == R.id.card_wallpaper_theme1
+                || id == R.id.card_wallpaper_theme2
+                || id == R.id.card_wallpaper_theme3
+                || id == R.id.btn_google_g
+                || id == R.id.iv_drawer_search_icon
+                || id == R.id.popup_ll_page_chips
+                || id == R.id.folder_ll_page_chips
+                || id == R.id.popup_item_uninstall
+                || id == R.id.dock_item_uninstall
+                || id == R.id.ll_drawer_predictions
+                || id == R.id.dock_icons
+                || id == R.id.lv_apps) {
+            return;
+        }
+        if ("preserve_tint".equals(v.getTag())
+                || v instanceof android.widget.CompoundButton
+                || v instanceof android.widget.ProgressBar
+                || v instanceof android.widget.AdapterView) {
+            return;
+        }
+        boolean childSkipImages = skipImages
+                || id == R.id.ll_popup_shortcuts
+                || id == R.id.ll_popup_notification
+                || id == R.id.dock_popup_shortcuts
+                || id == R.id.dock_popup_notification;
+        if (v instanceof TextView) {
+            TextView tv = (TextView) v;
+            boolean isSecondary = (id == R.id.tv_search_hint
+                    || "text_secondary".equals(v.getTag()));
+            tv.setTextColor(isSecondary ? fgSub : fg);
+            if (v instanceof EditText) {
+                ((EditText) v).setHintTextColor(fgSub);
+            }
+            if (shadowR > 0f) {
+                tv.setShadowLayer(shadowR, 0f, 1f, shadowCol);
+            } else {
+                tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            }
+            return;
+        }
+        if (v instanceof ImageView) {
+            if (childSkipImages) return;
+            ImageView iv = (ImageView) v;
+            Drawable d = iv.getDrawable();
+            if (d != null) {
+                boolean skipIcon = (id == R.id.btn_google_g
+                        || id == R.id.iv_drawer_search_icon
+                        || id == R.id.iv_app_icon
+                        || d instanceof android.graphics.drawable.BitmapDrawable
+                        || (Build.VERSION.SDK_INT >= 26 && d instanceof android.graphics.drawable.AdaptiveIconDrawable));
+                if (!skipIcon) {
+                    iv.setColorFilter(fg);
+                }
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applyAdaptiveInkRecursive(context, vg.getChildAt(i), fg, fgSub, shadowCol, shadowR, childSkipImages);
+            }
+        }
+    }
+
+    public static void applyAdaptiveLabelContrast(
+            Context context, TextView tv, boolean showShadow, boolean isNight) {
+        if (tv == null || context == null) return;
+        if (!showShadow) {
+            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        int style = getActiveSurfaceStyle(context);
+        int txtCol = tv.getCurrentTextColor();
+        boolean darkInk = Color.luminance(txtCol) < 0.45f;
+        if (style == SURFACE_PIXEL_CLEAN || style == SURFACE_AMOLED_MINIMAL) {
+            // Refined soft feather drop shadow so Pixel Clean stays crisp without heavy black halos
+            tv.setShadowLayer(
+                    2.0f * density,
+                    0f,
+                    0.75f * density,
+                    darkInk ? 0x26FFFFFF : 0x66000000);
+        } else {
+            // Richer readability scrim-shadow for transparent / blurred Glass & Blur modes over busy wallpapers
+            tv.setShadowLayer(
+                    3.2f * density,
+                    0f,
+                    1.0f * density,
+                    darkInk ? 0x3CFFFFFF : 0x94000000);
+        }
+    }
+
+    public static boolean isLiquidGlass(Context context) {
+        return isLiquidGlass(getActiveSurfaceStyle(context));
+    }
+
+    public static boolean isLiquidGlass(int style) {
+        return style == SURFACE_LIQUID_GLASS || style == SURFACE_LIQUID_GLASS_IOS;
+    }
+
+    public static boolean isLiquidGlassIos(Context context) {
+        return getActiveSurfaceStyle(context) == SURFACE_LIQUID_GLASS_IOS;
     }
 
     public static float getDrawerBlurRadiusDp(Context context) {
@@ -260,9 +399,53 @@ public final class LauncherTheme {
             return 0f;
         }
         int style = getActiveSurfaceStyle(context);
-        if (style == SURFACE_LIQUID_GLASS) return 42f;
+        float mult = Math.max(0.5f, Math.min(1.6f, LawnchairPrefsHelper.getGlassBlurStrengthPct(context) / 100f));
+        if (style == SURFACE_LIQUID_GLASS) return 36f * mult;
+        if (style == SURFACE_LIQUID_GLASS_IOS) return 54f * mult;
         if (style == SURFACE_AMOLED_MINIMAL) return 10f;
         return 30f;
+    }
+
+    /**
+     * Resolves clean Material You Pixel Blur surface tones (never darkened charcoal mud).
+     * Dark surfaces follow Material 3 tonal elevation: sheets stay airy slate (~34% lightness)
+     * and elevated pills/cards step slightly brighter so blurred wallpaper glow looks premium.
+     */
+    public static int resolvePixelBlurBaseTone(Context context, boolean isNight, boolean elevated) {
+        if (isNight) {
+            int neutral = context != null
+                    ? resolveSystemColor(context, elevated ? "system_neutral2_700" : "system_neutral2_800",
+                            elevated ? 0xFF3E4553 : 0xFF2D333E)
+                    : (elevated ? 0xFF3E4553 : 0xFF2D333E);
+            int accent = context != null
+                    ? resolveSystemColor(context, "system_accent1_700", 0xFF31445E)
+                    : 0xFF31445E;
+            int mixed = blendArgb(neutral, accent, elevated ? 0.22f : 0.26f);
+            // Guarantee Material 3 slate luminosity floor so Pixel Blur never turns blackened over dark walls
+            int floor = elevated ? 0xFF424A59 : 0xFF323947;
+            return blendArgb(mixed, floor, elevated ? 0.42f : 0.34f);
+        } else {
+            int neutral = context != null
+                    ? resolveSystemColor(context, elevated ? "system_neutral1_0" : "system_neutral1_50",
+                            elevated ? 0xFFFFFFFF : 0xFFF2F6FC)
+                    : (elevated ? 0xFFFFFFFF : 0xFFF2F6FC);
+            int accent = context != null
+                    ? resolveSystemColor(context, "system_accent1_100", 0xFFE3ECFA)
+                    : 0xFFE3ECFA;
+            return blendArgb(neutral, accent, elevated ? 0.14f : 0.24f);
+        }
+    }
+
+    public static int drawerBackdropScrimColor(Context context, boolean isNight) {
+        int style = getActiveSurfaceStyle(context);
+        if (style == SURFACE_LIQUID_GLASS) {
+            int wallTint = resolvePixelBlurBaseTone(context, isNight, false);
+            return withAlpha(wallTint, isNight ? 0x18 : 0x22);
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x1C08101C : 0x1CEAF4FF;
+        }
+        return isNight ? 0xDC14151B : 0x90E8ECF4;
     }
 
     public static boolean isNightMode(Context context) {
@@ -275,7 +458,169 @@ public final class LauncherTheme {
         return (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private static int resolveSystemColor(Context context, String resName, int fallbackColor) {
+    private static final java.util.Map<String, Typeface> SYSTEM_FONT_CACHE = new java.util.HashMap<>();
+    private static volatile String cachedSystemFontSig = "";
+
+    public static void invalidateSystemFontCache() {
+        synchronized (SYSTEM_FONT_CACHE) {
+            SYSTEM_FONT_CACHE.clear();
+            cachedSystemFontSig = "";
+        }
+    }
+
+    public static String getSystemFontSignature(Context context) {
+        String hFam = resolveSystemString(context, "config_headlineFontFamily", "");
+        String hMed = resolveSystemString(context, "config_headlineFontFamilyMedium", "");
+        String bFam = resolveSystemString(context, "config_bodyFontFamily", "");
+        String bMed = resolveSystemString(context, "config_bodyFontFamilyMedium", "");
+        int weightAdj = getFontWeightAdjustment(context);
+        return hFam + "|" + hMed + "|" + bFam + "|" + bMed + "|" + weightAdj;
+    }
+
+    private static String resolveSystemString(Context context, String resName, String fallback) {
+        try {
+            android.content.res.Resources sys = android.content.res.Resources.getSystem();
+            int id = sys.getIdentifier(resName, "string", "android");
+            if (id != 0) {
+                String val = sys.getString(id);
+                if (val != null && !val.trim().isEmpty()) {
+                    return val.trim();
+                }
+            }
+            if (context != null) {
+                int appId = context.getResources().getIdentifier(resName, "string", "android");
+                if (appId != 0) {
+                    String val = context.getResources().getString(appId);
+                    if (val != null && !val.trim().isEmpty()) {
+                        return val.trim();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    private static int getFontWeightAdjustment(Context context) {
+        if (Build.VERSION.SDK_INT < 31 || context == null) return 0;
+        try {
+            Configuration cfg = context.getResources().getConfiguration();
+            java.lang.reflect.Field f = Configuration.class.getField("fontWeightAdjustment");
+            int val = f.getInt(cfg);
+            if (val == Integer.MAX_VALUE) return 0;
+            return Math.max(-300, Math.min(400, val));
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    public static Typeface resolveSystemTypeface(
+            Context context, boolean mediumOrHeadline, boolean bold, boolean italic) {
+        String sig = getSystemFontSignature(context);
+        String cacheKey = sig + "#" + (mediumOrHeadline ? 1 : 0) + "#" + (bold ? 1 : 0) + "#" + (italic ? 1 : 0);
+        synchronized (SYSTEM_FONT_CACHE) {
+            if (!sig.equals(cachedSystemFontSig)) {
+                SYSTEM_FONT_CACHE.clear();
+                cachedSystemFontSig = sig;
+            }
+            Typeface cached = SYSTEM_FONT_CACHE.get(cacheKey);
+            if (cached != null) return cached;
+        }
+        String famName;
+        if (mediumOrHeadline) {
+            famName = resolveSystemString(context, "config_headlineFontFamilyMedium",
+                    resolveSystemString(context, "config_bodyFontFamilyMedium",
+                            resolveSystemString(context, "config_headlineFontFamily", "")));
+        } else {
+            famName = resolveSystemString(context, "config_bodyFontFamily",
+                    resolveSystemString(context, "config_headlineFontFamily", ""));
+        }
+        Typeface base = Typeface.DEFAULT;
+        if (famName != null && !famName.isEmpty()) {
+            try {
+                Typeface tf = Typeface.create(famName, Typeface.NORMAL);
+                if (tf != null) base = tf;
+            } catch (Throwable ignored) {}
+        } else if (mediumOrHeadline && Build.VERSION.SDK_INT < 28) {
+            try {
+                base = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            } catch (Throwable ignored) {}
+        }
+        Typeface out;
+        if (Build.VERSION.SDK_INT >= 28) {
+            int baseWeight = bold ? 700 : (mediumOrHeadline ? 500 : 400);
+            int adjWeight = Math.max(100, Math.min(950, baseWeight + getFontWeightAdjustment(context)));
+            out = Typeface.create(base, adjWeight, italic);
+        } else {
+            int style = (bold ? Typeface.BOLD : Typeface.NORMAL) | (italic ? Typeface.ITALIC : 0);
+            out = Typeface.create(base, style);
+        }
+        synchronized (SYSTEM_FONT_CACHE) {
+            SYSTEM_FONT_CACHE.put(cacheKey, out);
+        }
+        return out;
+    }
+
+    public static void applySystemFontToViewTree(Context context, View root) {
+        if (context == null || root == null) return;
+        if (root instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) root;
+            Typeface cur = tv.getTypeface();
+            boolean isBold = cur != null && cur.isBold();
+            boolean isItalic = cur != null && cur.isItalic();
+            boolean isMed = false;
+            if (Build.VERSION.SDK_INT >= 28 && cur != null) {
+                try {
+                    isMed = cur.getWeight() >= 500 && !isBold;
+                } catch (Throwable ignored) {}
+            }
+            if ("font_medium".equals(tv.getTag())) {
+                isMed = true;
+            }
+            tv.setTypeface(resolveSystemTypeface(context, isMed, isBold, isItalic));
+            return;
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applySystemFontToViewTree(context, vg.getChildAt(i));
+            }
+        }
+    }
+
+    public static void syncAppLockBadge(Context context, View flIconContainer, String pkg, String act) {
+        if (context == null || !(flIconContainer instanceof android.widget.FrameLayout)) return;
+        android.widget.FrameLayout container = (android.widget.FrameLayout) flIconContainer;
+        View existing = container.findViewWithTag("lw_app_lock_badge");
+        boolean show = LawnchairPrefsHelper.isAppLockShowBadge(context)
+                && IconPackHelper.isAppLocked(context, pkg, act);
+        if (!show) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        boolean isNight = isNightMode(context);
+        ImageView badge;
+        if (existing instanceof ImageView) {
+            badge = (ImageView) existing;
+        } else {
+            badge = new ImageView(context);
+            badge.setTag("lw_app_lock_badge");
+            int bPx = Math.round(16f * density);
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    bPx, bPx, android.view.Gravity.BOTTOM | android.view.Gravity.END);
+            badge.setLayoutParams(lp);
+            int pad = Math.round(3f * density);
+            badge.setPadding(pad, pad, pad, pad);
+            badge.setImageResource(R.drawable.ic_lock);
+            container.addView(badge);
+        }
+        int bg = isNight ? 0xEB1C222B : 0xF2FFFFFF;
+        int stroke = isNight ? 0x66FFFFFF : 0x33000000;
+        badge.setBackground(makeRoundedRectDrawable(bg, stroke, 8f * density, 1f * density));
+        badge.setColorFilter(accentPrimary(context, isNight));
+        badge.setVisibility(View.VISIBLE);
+    }
+
+    public static int resolveSystemColor(Context context, String resName, int fallbackColor) {
         if (context != null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 try {
@@ -291,39 +636,54 @@ public final class LauncherTheme {
         return fallbackColor;
     }
 
-    private static int withAlpha(int color, int alpha) {
+    public static int withAlpha(int color, int alpha) {
         return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
     }
 
     public static int drawerSheetColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            if (isNight) {
-                return 0x6E12161E;
-            } else {
-                int tint = resolveSystemColor(context, "system_neutral1_50", 0xFFF2F6FC);
-                return withAlpha(tint, 0x80);
-            }
+            return withAlpha(resolvePixelBlurBaseTone(context, isNight, false), isNight ? 0x6E : 0x86);
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x240B1320 : 0x30F4FAFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
-            return amoledSurfaceColor(isNight, 0xF5000000, 0xF7FFFFFF);
+            return amoledSurfaceColor(isNight, 0xF7000000, 0xF9FFFFFF);
         }
         if (isNight) {
-            return 0xB8181A1C;
+            int base = resolveSystemColor(context, "system_neutral1_900", 0xFF1D1F27);
+            return withAlpha(base, 0xFA);
         } else {
-            int base = resolveSystemColor(context, "system_neutral1_50", 0xFFF0F4FA);
-            return withAlpha(base, 0xC4);
+            int base = resolveSystemColor(context, "system_neutral1_50", 0xFFF3F5FA);
+            return withAlpha(base, 0xFA);
         }
     }
 
-    public static int drawerSheetStrokeColor(Context context, boolean isNight) {
+    public static GradientDrawable makeDrawerHeaderScrimDrawable(Context context, boolean isNight, boolean reversedForBottom) {
         int style = getActiveSurfaceStyle(context);
+        int solid = drawerSheetColor(context, isNight);
+        int mid = withAlpha(solid, Math.round(Color.alpha(solid) * 0.88f));
+        int clear = withAlpha(solid, 0x00);
+        GradientDrawable.Orientation orient = reversedForBottom
+                ? GradientDrawable.Orientation.BOTTOM_TOP
+                : GradientDrawable.Orientation.TOP_BOTTOM;
+        int[] colors;
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0x44FFFFFF : 0x80FFFFFF;
+            int tone = resolvePixelBlurBaseTone(context, isNight, false);
+            colors = new int[]{withAlpha(tone, isNight ? 0x9E : 0xB2), withAlpha(tone, isNight ? 0x4C : 0x58), clear};
+        } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+            // Subtle edge fade above so scrolling apps slide smoothly under the Liquid Glass pill
+            colors = new int[]{withAlpha(solid, isNight ? 0x26 : 0x2E), withAlpha(solid, isNight ? 0x0B : 0x10), clear};
+        } else {
+            colors = new int[]{solid, mid, clear};
         }
-        if (style == SURFACE_AMOLED_MINIMAL) {
-            return isNight ? 0x22FFFFFF : 0x1A000000;
-        }
+        GradientDrawable gd = new GradientDrawable(orient, colors);
+        gd.setShape(GradientDrawable.RECTANGLE);
+        return gd;
+    }
+
+    public static int drawerSheetStrokeColor(Context context, boolean isNight) {
         return Color.TRANSPARENT;
     }
 
@@ -334,13 +694,16 @@ public final class LauncherTheme {
     public static int drawerSearchSurfaceColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0x7A1E242E : 0xB8FFFFFF;
+            return withAlpha(resolvePixelBlurBaseTone(context, isNight, true), isNight ? 0xB8 : 0xD2);
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x220E1826 : 0x28FFFFFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
             return isNight ? 0xFF0A0A0D : 0xFFFFFFFF;
         }
         if (isNight) {
-            return 0xFF17181A;
+            return resolveSystemColor(context, "system_neutral1_800", 0xFF2D303A);
         } else {
             return resolveSystemColor(context, "system_neutral1_0", 0xFFFFFFFF);
         }
@@ -349,10 +712,13 @@ public final class LauncherTheme {
     public static int drawerSearchStrokeColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0x4DFFFFFF : 0x99FFFFFF;
+            return isNight ? 0x1EFFFFFF : 0x56FFFFFF;
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x96FFFFFF : 0xCEFFFFFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
-            return isNight ? 0x38FFFFFF : 0x26000000;
+            return isNight ? 0x2EFFFFFF : 0x20000000;
         }
         return Color.TRANSPARENT;
     }
@@ -380,7 +746,10 @@ public final class LauncherTheme {
     public static int cardSurfaceColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0x5E1A2029 : 0x9EFFFFFF;
+            return withAlpha(resolvePixelBlurBaseTone(context, isNight, true), isNight ? 0x96 : 0xB8);
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x2E0B1422 : 0x3EF4FAFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
             return isNight ? 0xFF060608 : 0xFFFFFFFF;
@@ -391,7 +760,10 @@ public final class LauncherTheme {
     public static int cardStrokeColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0x42FFFFFF : 0x7AFFFFFF;
+            return isNight ? 0x1EFFFFFF : 0x52FFFFFF;
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x98FFFFFF : 0xD2FFFFFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
             return isNight ? 0x2EFFFFFF : 0x1F000000;
@@ -402,7 +774,10 @@ public final class LauncherTheme {
     public static int sheetOpaqueColor(Context context, boolean isNight) {
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return isNight ? 0xCF121720 : 0xE3F4F8FF;
+            return withAlpha(resolvePixelBlurBaseTone(context, isNight, false), isNight ? 0x78 : 0x94);
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            return isNight ? 0x280B1320 : 0x38F4FAFF;
         }
         if (style == SURFACE_AMOLED_MINIMAL) {
             return amoledSurfaceColor(isNight, 0xFA000000, 0xFCFFFFFF);
@@ -496,37 +871,353 @@ public final class LauncherTheme {
         return d;
     }
 
-    public static GradientDrawable makeLiquidGlassDrawable(
-            boolean isNight, float topRadiusPx, float bottomRadiusPx, float strokeWidthPx, boolean isSheet) {
-        int topTint = isNight
-                ? (isSheet ? 0x941E2634 : 0x9E161E2B)
-                : (isSheet ? 0xCCFFFFFF : 0xC6FFFFFF);
-        int botTint = isNight
-                ? (isSheet ? 0x8210141C : 0x910D121B)
-                : (isSheet ? 0xACE8F0FC : 0xB8E8EFFC);
-        GradientDrawable d = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{topTint, botTint});
-        d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadii(new float[]{
-                topRadiusPx, topRadiusPx,
-                topRadiusPx, topRadiusPx,
-                bottomRadiusPx, bottomRadiusPx,
-                bottomRadiusPx, bottomRadiusPx
-        });
-        int rimColor = isNight ? 0x56FFFFFF : 0xCCFFFFFF;
-        if (strokeWidthPx > 0f) {
-            d.setStroke(Math.max(1, Math.round(strokeWidthPx)), rimColor);
+    /**
+     * Multi-layer optical glass surface drawable for Liquid Glass & Liquid Glass iOS:
+     * renders translucent tinted body, seamless vertical top specular sheen + bottom internal
+     * bounce, soft inner caustic bevel glow, and aspect-independent diagonal LinearGradient rim.
+     */
+    public static final class OpticalGlassDrawable extends Drawable {
+        private final float[] radii;
+        private final int topFill;
+        private final int botFill;
+        private final int glossTop;
+        private final int innerGlow;
+        private final float strokeWidthPx;
+        private final int rimPeak;
+        private final int rimCatchlight;
+        private final int rimShadow;
+        private final int rimCaustic;
+        private final boolean strongIosGloss;
+        private final boolean isSheet;
+
+        private final Path fillPath = new Path();
+        private final Path strokePath = new Path();
+        private final Path innerGlowPath = new Path();
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glossPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private final Paint innerGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        private final RectF rect = new RectF();
+        private final RectF strokeRect = new RectF();
+        private final RectF glowRect = new RectF();
+        private final float[] innerRadii = new float[8];
+        private int masterAlpha = 255;
+
+        public OpticalGlassDrawable(
+                float topRadiusPx,
+                float bottomRadiusPx,
+                int topFill,
+                int botFill,
+                int glossTop,
+                int innerGlow,
+                float strokeWidthPx,
+                int rimPeak,
+                int rimCatchlight,
+                int rimShadow,
+                int rimCaustic,
+                boolean strongIosGloss) {
+            this.radii = new float[]{
+                    topRadiusPx, topRadiusPx,
+                    topRadiusPx, topRadiusPx,
+                    bottomRadiusPx, bottomRadiusPx,
+                    bottomRadiusPx, bottomRadiusPx
+            };
+            this.topFill = topFill;
+            this.botFill = botFill;
+            this.glossTop = glossTop;
+            this.innerGlow = innerGlow;
+            this.strokeWidthPx = strokeWidthPx;
+            this.rimPeak = rimPeak;
+            this.rimCatchlight = rimCatchlight;
+            this.rimShadow = rimShadow;
+            this.rimCaustic = rimCaustic;
+            this.strongIosGloss = strongIosGloss;
+            this.isSheet = bottomRadiusPx <= 0.5f;
+            innerGlowPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStyle(Paint.Style.STROKE);
         }
-        return d;
+
+        @Override
+        protected void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            rebuildShaders(bounds);
+        }
+
+        private void rebuildShaders(Rect bounds) {
+            if (bounds == null || bounds.width() <= 0 || bounds.height() <= 0) return;
+            float h = Math.max(1f, bounds.height());
+
+            rect.set(bounds);
+            fillPath.reset();
+            fillPath.addRoundRect(rect, radii, Path.Direction.CW);
+
+            fillPaint.setShader(new LinearGradient(
+                    rect.left, rect.top, rect.left, rect.bottom,
+                    topFill, botFill, Shader.TileMode.CLAMP));
+
+            // Seamless vertical optical sheen across the full card (no inner cutoff seam)
+            if (glossTop != Color.TRANSPARENT) {
+                int halfGloss = withAlpha(glossTop, Math.round(Color.alpha(glossTop) * 0.45f));
+                if (isSheet) {
+                    float s1 = Math.max(0.01f, Math.min(0.06f, 36f / h));
+                    float s2 = Math.max(s1 + 0.02f, Math.min(0.18f, 110f / h));
+                    glossPaint.setShader(new LinearGradient(
+                            rect.left, rect.top, rect.left, rect.bottom,
+                            new int[]{glossTop, halfGloss, 0x00FFFFFF, 0x00FFFFFF},
+                            new float[]{0.0f, s1, s2, 1.0f},
+                            Shader.TileMode.CLAMP));
+                } else {
+                    float topEnd = Math.min(strongIosGloss ? 0.52f : 0.44f, (strongIosGloss ? 110f : 86f) / h);
+                    float s1 = Math.max(0.05f, topEnd * 0.42f);
+                    float s2 = Math.max(s1 + 0.08f, topEnd);
+                    float s3 = Math.max(s2 + 0.06f, 1.0f - Math.min(0.24f, 44f / h));
+                    int botBounce = strongIosGloss
+                            ? withAlpha(glossTop, Math.round(Color.alpha(glossTop) * 0.42f))
+                            : 0x00FFFFFF;
+                    glossPaint.setShader(new LinearGradient(
+                            rect.left, rect.top, rect.left, rect.bottom,
+                            new int[]{glossTop, halfGloss, 0x00FFFFFF, 0x00FFFFFF, botBounce},
+                            new float[]{0.0f, s1, s2, s3, 1.0f},
+                            Shader.TileMode.CLAMP));
+                }
+            } else {
+                glossPaint.setShader(null);
+            }
+
+            Shader topArchMask = null;
+            if (isSheet) {
+                float fadeH = Math.max(radii[0] * 1.9f, 56f);
+                topArchMask = new LinearGradient(
+                        rect.left, rect.top, rect.left, rect.top + fadeH,
+                        new int[]{0xFFFFFFFF, 0xD8FFFFFF, 0x00FFFFFF},
+                        new float[]{0.0f, 0.45f, 1.0f},
+                        Shader.TileMode.CLAMP);
+            }
+
+            // Inner lens caustic bevel glow (aspect-independent diagonal gradient -> no center pinch)
+            if (innerGlow != Color.TRANSPARENT) {
+                float gw = Math.max(2f, strokeWidthPx * 1.85f);
+                float gInset = strokeWidthPx * 0.9f + gw * 0.45f;
+                glowRect.set(rect.left + gInset, rect.top + gInset,
+                        rect.right - gInset, rect.bottom - gInset);
+                for (int i = 0; i < 8; i++) {
+                    innerRadii[i] = Math.max(0f, radii[i] - gInset);
+                }
+                innerGlowPath.reset();
+                innerGlowPath.addRoundRect(glowRect, innerRadii, Path.Direction.CW);
+                innerGlowPaint.setStrokeWidth(gw);
+                Shader ig = new LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        new int[]{rimCaustic, innerGlow, 0x08FFFFFF, innerGlow, rimCaustic},
+                        new float[]{0.0f, 0.22f, 0.50f, 0.78f, 1.0f},
+                        Shader.TileMode.CLAMP);
+                innerGlowPaint.setShader(topArchMask != null
+                        ? new ComposeShader(ig, topArchMask, PorterDuff.Mode.DST_IN)
+                        : ig);
+            }
+
+            if (strokeWidthPx > 0f) {
+                float halfS = strokeWidthPx * 0.5f;
+                strokeRect.set(rect.left + halfS, rect.top + halfS,
+                        rect.right - halfS, rect.bottom - halfS);
+                for (int i = 0; i < 8; i++) {
+                    innerRadii[i] = Math.max(0f, radii[i] - halfS);
+                }
+                strokePath.reset();
+                strokePath.addRoundRect(strokeRect, innerRadii, Path.Direction.CW);
+                rimPaint.setStrokeWidth(strokeWidthPx);
+
+                // Smooth 45-degree specular rim: bright top-left & bottom-right catchlights, quiet center
+                Shader sg = new LinearGradient(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        new int[]{rimPeak, rimCatchlight, rimShadow, rimCaustic, rimPeak},
+                        new float[]{0.0f, 0.24f, 0.50f, 0.76f, 1.0f},
+                        Shader.TileMode.CLAMP);
+                rimPaint.setShader(topArchMask != null
+                        ? new ComposeShader(sg, topArchMask, PorterDuff.Mode.DST_IN)
+                        : sg);
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) return;
+            if (fillPath.isEmpty()) {
+                rebuildShaders(b);
+            }
+            fillPaint.setAlpha(masterAlpha);
+            canvas.drawPath(fillPath, fillPaint);
+
+            if (glossTop != Color.TRANSPARENT && glossPaint.getShader() != null) {
+                glossPaint.setAlpha(masterAlpha);
+                canvas.drawPath(fillPath, glossPaint);
+            }
+
+            if (innerGlow != Color.TRANSPARENT && !innerGlowPath.isEmpty()) {
+                canvas.save();
+                canvas.clipPath(fillPath);
+                innerGlowPaint.setAlpha(masterAlpha);
+                canvas.drawPath(innerGlowPath, innerGlowPaint);
+                canvas.restore();
+            }
+
+            if (strokeWidthPx > 0f && !strokePath.isEmpty()) {
+                rimPaint.setAlpha(masterAlpha);
+                canvas.drawPath(strokePath, rimPaint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            this.masterAlpha = Math.max(0, Math.min(255, alpha));
+            invalidateSelf();
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            fillPaint.setColorFilter(colorFilter);
+            rimPaint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
-    public static GradientDrawable makeSurfaceCardDrawable(Context context, boolean isNight, float radiusDp) {
+    /**
+     * Clean Material You "Pixel Blur" matte acrylic surface (airy tonal wallpaper-derived frost + subtle dynamic rim,
+     * never blackened heavy ink).
+     */
+    public static Drawable makeLiquidGlassDrawable(
+            boolean isNight, float topRadiusPx, float bottomRadiusPx, float strokeWidthPx, boolean isSheet) {
+        return makeLiquidGlassDrawable(null, isNight, topRadiusPx, bottomRadiusPx, strokeWidthPx, isSheet);
+    }
+
+    public static Drawable makeLiquidGlassDrawable(
+            Context context, boolean isNight, float topRadiusPx, float bottomRadiusPx, float strokeWidthPx, boolean isSheet) {
+        int topBase = resolvePixelBlurBaseTone(context, isNight, !isSheet);
+        int botBase = isNight
+                ? blendArgb(topBase, resolvePixelBlurBaseTone(context, isNight, false), isSheet ? 0.50f : 0.35f)
+                : blendArgb(topBase, 0xFFE6EEF9, 0.28f);
+        int toneTop = withAlpha(topBase, isNight ? (isSheet ? 0x6C : 0x9C) : (isSheet ? 0x84 : 0xBC));
+        int toneBot = withAlpha(botBase, isNight ? (isSheet ? 0x5E : 0x8C) : (isSheet ? 0x76 : 0xAE));
+        int stroke = isSheet ? Color.TRANSPARENT : (isNight ? 0x1EFFFFFF : 0x54FFFFFF);
+        float sw = isSheet ? 0f : Math.max(0.75f, Math.min(1.1f, strokeWidthPx * 0.70f));
+        return new LiquidGlassEngine.PixelBlurSurfaceDrawable(
+                context, topRadiusPx, bottomRadiusPx, toneTop, toneBot, stroke, sw);
+    }
+
+    /**
+     * True iOS 26/27 "Liquid Glass" Optical Lens backed by hardware AGSL refraction + edge color mirroring
+     * + adaptive bright/dark luminance flip when bound to a host View.
+     */
+    public static Drawable makeLiquidGlassIosLensDrawable(
+            Context context, View hostView, boolean isNight, int role, float topRadiusPx, float bottomRadiusPx) {
+        return makeLiquidGlassIosLensDrawable(context, hostView, isNight, role, topRadiusPx, bottomRadiusPx, null);
+    }
+
+    public static Drawable makeLiquidGlassIosLensDrawable(
+            final Context context,
+            final View hostView,
+            boolean isNight,
+            int role,
+            float topRadiusPx,
+            float bottomRadiusPx,
+            final LiquidGlassEngine.InkPolarityListener inkListener) {
+        if (context == null) {
+            return makeLiquidGlassIosDrawable(isNight, topRadiusPx, bottomRadiusPx, 1f, bottomRadiusPx <= 0.5f);
+        }
+        LiquidGlassEngine.OpticalGlassLensDrawable lens = new LiquidGlassEngine.OpticalGlassLensDrawable(
+                hostView, context, role, topRadiusPx, bottomRadiusPx, isNight);
+        if (role == LiquidGlassEngine.ROLE_SETTINGS_ROW) {
+            lens.setForcedFlipDark01(isNight ? 0.0f : 1.0f);
+        } else if (inkListener != null) {
+            lens.setInkPolarityListener(inkListener);
+        } else if (hostView != null
+                && role != LiquidGlassEngine.ROLE_SETTINGS_ROW
+                && role != LiquidGlassEngine.ROLE_DRAWER_SHEET) {
+            lens.setInkPolarityListener(new LiquidGlassEngine.InkPolarityListener() {
+                @Override
+                public void onPolarityChanged(boolean isLightBackdrop, float luminance01) {
+                    applyAdaptiveInkPolarity(context, hostView, isLightBackdrop);
+                }
+            });
+        }
+        return lens;
+    }
+
+    /**
+     * Fallback static iOS Liquid Glass optical bevel drawable (ultra-thin 0.9dp Fresnel catchlight,
+     * whisper crystalline glaze, zero 2006 grey bands or concentric inner glow rings).
+     */
+    public static Drawable makeLiquidGlassIosDrawable(
+            boolean isNight, float topRadiusPx, float bottomRadiusPx, float strokeWidthPx, boolean isSheet) {
+        int topTint = isNight
+                ? (isSheet ? 0x240A121E : 0x24101A28)
+                : (isSheet ? 0x36FFFFFF : 0x32FFFFFF);
+        int botTint = isNight
+                ? (isSheet ? 0x1A080E18 : 0x1C0C1420)
+                : (isSheet ? 0x28EAF3FF : 0x24EDF5FF);
+        int glossTop = isNight ? 0x10FFFFFF : 0x1CFFFFFF;
+        int innerGlow = Color.TRANSPARENT;
+        int rimPeak = isNight ? 0x96FFFFFF : 0xC8FFFFFF;
+        int rimCatchlight = isNight ? 0x44DCF2FF : 0x68FFFFFF;
+        int rimShadow = isNight ? 0x10A4CEF2 : 0x18BFDDF8;
+        int rimCaustic = isNight ? 0x54C6ECFF : 0x74DEF4FF;
+        float rimSw = Math.max(0.9f, Math.min(1.85f, strokeWidthPx * 0.55f));
+        return new OpticalGlassDrawable(
+                topRadiusPx, bottomRadiusPx,
+                topTint, botTint, glossTop, innerGlow,
+                rimSw,
+                rimPeak, rimCatchlight, rimShadow, rimCaustic, true);
+    }
+
+    public static Drawable makeFrostedOverlayPillDrawable(
+            boolean isNight, boolean isIos, float radiusPx, float strokeWidthPx) {
+        if (isIos) {
+            int topTint = isNight ? 0x300E1826 : 0x40FFFFFF;
+            int botTint = isNight ? 0x240A1220 : 0x30EEF6FF;
+            return new OpticalGlassDrawable(
+                    radiusPx, radiusPx,
+                    topTint, botTint,
+                    isNight ? 0x12FFFFFF : 0x20FFFFFF,
+                    Color.TRANSPARENT,
+                    Math.max(0.9f, Math.min(1.8f, strokeWidthPx * 0.52f)),
+                    isNight ? 0x9AFFFFFF : 0xCEFFFFFF,
+                    isNight ? 0x48DAF2FF : 0x6EFFFFFF,
+                    isNight ? 0x12A4CEF2 : 0x1ACBE6FF,
+                    isNight ? 0x56B8E8FF : 0x76DEF2FF,
+                    true);
+        } else {
+            return makeLiquidGlassDrawable(isNight, radiusPx, radiusPx, strokeWidthPx, false);
+        }
+    }
+
+    public static Drawable makeSurfaceCardDrawable(Context context, boolean isNight, float radiusDp) {
+        return makeSurfaceCardDrawable(context, null, isNight, radiusDp, LiquidGlassEngine.ROLE_SETTINGS_ROW);
+    }
+
+    public static Drawable makeSurfaceCardDrawable(
+            Context context, View hostView, boolean isNight, float radiusDp, int lensRole) {
         float density = context.getResources().getDisplayMetrics().density;
         float radiusPx = radiusDp * density;
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            return makeLiquidGlassDrawable(isNight, radiusPx, radiusPx, 1.0f * density, false);
+            Drawable d = makeLiquidGlassDrawable(context, isNight, radiusPx, radiusPx, 0.9f * density, false);
+            if (hostView != null) {
+                LiquidGlassEngine.attachTouchSpecular(hostView);
+            }
+            return d;
+        }
+        if (style == SURFACE_LIQUID_GLASS_IOS) {
+            if (hostView != null) {
+                LiquidGlassEngine.attachTouchSpecular(hostView);
+                return makeLiquidGlassIosLensDrawable(context, hostView, isNight, lensRole, radiusPx, radiusPx);
+            }
+            return makeLiquidGlassIosDrawable(isNight, radiusPx, radiusPx, 1.0f * density, false);
         }
         return makeRoundedRectDrawable(
                 cardSurfaceColor(context, isNight),
@@ -538,11 +1229,53 @@ public final class LauncherTheme {
 
     public static void applyPopupMenuTheme(Context context, boolean isNight, View popupView) {
         if (context == null || popupView == null) return;
+        applySystemFontToViewTree(context, popupView);
         float density = context.getResources().getDisplayMetrics().density;
         int style = getActiveSurfaceStyle(context);
-        if (style == SURFACE_LIQUID_GLASS) {
-            popupView.setBackground(makeLiquidGlassDrawable(isNight, 24f * density, 24f * density, 1.1f * density, false));
-            popupView.setElevation(14f * density);
+        if (style == SURFACE_LIQUID_GLASS || style == SURFACE_LIQUID_GLASS_IOS) {
+            boolean isIos = (style == SURFACE_LIQUID_GLASS_IOS);
+            popupView.setBackground(isIos
+                    ? makeLiquidGlassIosLensDrawable(context, popupView, isNight, LiquidGlassEngine.ROLE_POPUP_CARD,
+                            24f * density, 24f * density)
+                    : makeLiquidGlassDrawable(context, isNight, 24f * density, 24f * density, 0.95f * density, false));
+            LiquidGlassEngine.attachTouchSpecular(popupView);
+            popupView.setElevation(0f);
+
+            int rowFill = isIos
+                    ? (isNight ? 0x18FFFFFF : 0x24FFFFFF)
+                    : (isNight ? 0x36FFFFFF : 0x6CFFFFFF);
+            int rowStroke = isIos
+                    ? Color.TRANSPARENT
+                    : (isNight ? 0x16FFFFFF : 0x36FFFFFF);
+            float rowSw = isIos ? 0f : 0.55f * density;
+            int[] segIds = {
+                    R.id.popup_item_pin,
+                    R.id.popup_item_app_lock,
+                    R.id.popup_item_hide_vault,
+                    R.id.popup_item_uninstall,
+                    R.id.folder_item_rename,
+                    R.id.folder_item_cover,
+                    R.id.folder_item_dissolve,
+                    R.id.folder_item_remove
+            };
+            for (int id : segIds) {
+                View r = popupView.findViewById(id);
+                if (r != null) {
+                    r.setBackground(makeRoundedRectDrawable(rowFill, rowStroke, 14f * density, rowSw));
+                }
+            }
+            int[] iconIds = {
+                    R.id.popup_item_info,
+                    R.id.popup_item_widgets,
+                    R.id.popup_item_drag,
+                    R.id.popup_item_customize
+            };
+            for (int id : iconIds) {
+                View r = popupView.findViewById(id);
+                if (r != null) {
+                    r.setBackground(makeRoundedRectDrawable(rowFill, rowStroke, 16f * density, rowSw));
+                }
+            }
         } else if (style == SURFACE_AMOLED_MINIMAL) {
             popupView.setBackground(makeRoundedRectDrawable(
                     amoledSurfaceColor(isNight, 0xF8000000, 0xFCFFFFFF),
@@ -550,16 +1283,48 @@ public final class LauncherTheme {
                     22f * density,
                     1.0f * density));
             popupView.setElevation(0f);
+        } else {
+            int outerBg = isNight ? 0xF8131419 : 0xFAEDF0F7;
+            popupView.setBackground(makeRoundedRectDrawable(outerBg, Color.TRANSPARENT, 24f * density, 0f));
+            popupView.setElevation(10f * density);
+            int rowBg = isNight ? 0xFF262831 : 0xFFFFFFFF;
+            int[] segIds = {
+                    R.id.popup_item_pin,
+                    R.id.popup_item_app_lock,
+                    R.id.popup_item_hide_vault,
+                    R.id.popup_item_uninstall
+            };
+            for (int id : segIds) {
+                View r = popupView.findViewById(id);
+                if (r != null) {
+                    r.setBackground(makeRoundedRectDrawable(rowBg, Color.TRANSPARENT, 14f * density, 0f));
+                }
+            }
+            int[] iconIds = {
+                    R.id.popup_item_info,
+                    R.id.popup_item_widgets,
+                    R.id.popup_item_drag,
+                    R.id.popup_item_customize
+            };
+            for (int id : iconIds) {
+                View r = popupView.findViewById(id);
+                if (r != null) {
+                    r.setBackground(makeRoundedRectDrawable(rowBg, Color.TRANSPARENT, 16f * density, 0f));
+                }
+            }
         }
     }
 
     public static void applySettingsSheetTheme(Context context, boolean isNight, View sheetRoot) {
         if (context == null || sheetRoot == null) return;
+        applySystemFontToViewTree(context, sheetRoot);
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_PIXEL_CLEAN) return;
         float density = context.getResources().getDisplayMetrics().density;
         if (style == SURFACE_LIQUID_GLASS) {
-            sheetRoot.setBackground(makeLiquidGlassDrawable(isNight, 28f * density, 0f, 1.1f * density, true));
+            sheetRoot.setBackground(makeLiquidGlassDrawable(context, isNight, 28f * density, 0f, 0f, true));
+        } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+            sheetRoot.setBackground(makeLiquidGlassIosDrawable(isNight, 28f * density, 0f, 0.9f * density, true));
         } else if (style == SURFACE_AMOLED_MINIMAL) {
             sheetRoot.setBackground(makeTopRoundedSheetDrawable(
                     amoledSurfaceColor(isNight, 0xFA000000, 0xFCFFFFFF),
@@ -584,8 +1349,16 @@ public final class LauncherTheme {
 
         if (appDrawer != null) {
             int drawerAlphaPct = LawnchairPrefsHelper.getDrawerOpacityPct(context);
+            final float sheetTopRadiusPx = 28f * density;
             if (style == SURFACE_LIQUID_GLASS) {
-                GradientDrawable d = makeLiquidGlassDrawable(isNight, 0f, 0f, 0f, true);
+                Drawable d = makeLiquidGlassDrawable(context, isNight, sheetTopRadiusPx, 0f, 0f, true);
+                if (drawerAlphaPct < 100 && Build.VERSION.SDK_INT >= 31) {
+                    d.setAlpha(Math.round(255 * (drawerAlphaPct / 100f)));
+                }
+                appDrawer.setBackground(d);
+            } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+                Drawable d = makeLiquidGlassIosDrawable(
+                        isNight, sheetTopRadiusPx, 0f, 0.9f * density, true);
                 if (drawerAlphaPct < 100 && Build.VERSION.SDK_INT >= 31) {
                     d.setAlpha(Math.round(255 * (drawerAlphaPct / 100f)));
                 }
@@ -599,15 +1372,26 @@ public final class LauncherTheme {
                 appDrawer.setBackground(makeTopRoundedSheetDrawable(
                         baseFill,
                         Color.TRANSPARENT,
-                        0f,
+                        sheetTopRadiusPx,
                         0f
                 ));
             }
+            appDrawer.setClipToOutline(true);
+            appDrawer.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    int r = Math.round(sheetTopRadiusPx);
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + r, r);
+                }
+            });
         }
 
         if (drawerHandle != null) {
+            int handleColor = isLiquidGlass(style)
+                    ? (isNight ? 0xD8FFFFFF : 0x7A182230)
+                    : drawerHandleColor(isNight);
             drawerHandle.setBackground(makeRoundedRectDrawable(
-                    drawerHandleColor(isNight),
+                    handleColor,
                     Color.TRANSPARENT,
                     2.5f * density,
                     0f
@@ -616,30 +1400,58 @@ public final class LauncherTheme {
 
         if (searchBarContainer != null) {
             if (style == SURFACE_LIQUID_GLASS) {
-                searchBarContainer.setBackground(makeLiquidGlassDrawable(isNight, 28f * density, 28f * density, 1.1f * density, false));
-                searchBarContainer.setElevation(2f * density);
+                Drawable glassPill = makeLiquidGlassDrawable(context, isNight, 28f * density, 28f * density, 0.85f * density, false);
+                searchBarContainer.setBackground(glassPill);
+                LiquidGlassEngine.attachTouchSpecular(searchBarContainer);
+                searchBarContainer.setElevation(0f);
+            } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+                Drawable glassPill = makeLiquidGlassIosLensDrawable(
+                        context, searchBarContainer, isNight, LiquidGlassEngine.ROLE_SCROLL_PILL,
+                        28f * density, 28f * density);
+                searchBarContainer.setBackground(glassPill);
+                LiquidGlassEngine.attachTouchSpecular(searchBarContainer);
+                searchBarContainer.setElevation(0f);
             } else {
+                int searchStroke = drawerSearchStrokeColor(context, isNight);
                 searchBarContainer.setBackground(makeRoundedRectDrawable(
                         drawerSearchSurfaceColor(context, isNight),
-                        drawerSearchStrokeColor(context, isNight),
+                        searchStroke,
                         28f * density,
-                        (style == SURFACE_AMOLED_MINIMAL ? 1.0f : 0.8f) * density
+                        searchStroke != Color.TRANSPARENT ? 0.9f * density : 0f
                 ));
-                searchBarContainer.setElevation((isNight || style == SURFACE_AMOLED_MINIMAL) ? 0f : 3f * density);
+                searchBarContainer.setElevation((isNight || style != SURFACE_PIXEL_CLEAN) ? 0f : 2f * density);
             }
         }
 
-        int iconTint = iconSecondary(isNight);
+        int iconTint = isNight ? 0xFFE3E3E3 : 0xFF444746;
+        if (isLiquidGlassIos(context) && isNight) {
+            iconTint = 0xFFF6FAFF;
+        }
         if (ivSearchIcon != null) {
-            ivSearchIcon.clearColorFilter();
+            if (style == SURFACE_PIXEL_CLEAN) {
+                ivSearchIcon.setColorFilter(iconTint);
+            } else {
+                ivSearchIcon.clearColorFilter();
+            }
         }
         if (ivActionBtn != null) {
             ivActionBtn.setColorFilter(iconTint);
         }
 
         if (etSearch != null) {
-            etSearch.setTextColor(textPrimary(isNight));
-            etSearch.setHintTextColor(textSecondary(isNight));
+            int tp = isLiquidGlass(style)
+                    ? (isNight ? 0xFFF7FAFF : 0xFF141820)
+                    : textPrimary(isNight);
+            int ts = isLiquidGlass(style)
+                    ? (isNight ? 0xD0E4ECF8 : 0xFF485260)
+                    : textSecondary(isNight);
+            etSearch.setTextColor(tp);
+            etSearch.setHintTextColor(ts);
+            if (isLiquidGlass(style) && isNight) {
+                etSearch.setShadowLayer(3f, 0f, 1f, 0x66000000);
+            } else {
+                etSearch.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            }
         }
 
         if (scrollbarView != null) {
@@ -652,8 +1464,17 @@ public final class LauncherTheme {
         float density = context.getResources().getDisplayMetrics().density;
         int style = getActiveSurfaceStyle(context);
         if (style == SURFACE_LIQUID_GLASS) {
-            searchPill.setBackground(makeLiquidGlassDrawable(isNight, 28f * density, 28f * density, 1.1f * density, false));
-            searchPill.setElevation(1f * density);
+            Drawable glassPill = makeLiquidGlassDrawable(context, isNight, 28f * density, 28f * density, 0.85f * density, false);
+            searchPill.setBackground(glassPill);
+            LiquidGlassEngine.attachTouchSpecular(searchPill);
+            searchPill.setElevation(0f);
+        } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+            Drawable glassPill = makeLiquidGlassIosLensDrawable(
+                    context, searchPill, isNight, LiquidGlassEngine.ROLE_HOME_PILL,
+                    28f * density, 28f * density);
+            searchPill.setBackground(glassPill);
+            LiquidGlassEngine.attachTouchSpecular(searchPill);
+            searchPill.setElevation(0f);
         } else if (style == SURFACE_AMOLED_MINIMAL) {
             searchPill.setBackground(makeRoundedRectDrawable(
                     amoledSurfaceColor(isNight, 0xEB000000, 0xF7FFFFFF),
@@ -669,9 +1490,18 @@ public final class LauncherTheme {
 
         TextView tvHint = searchPill.findViewById(R.id.tv_search_hint);
         if (tvHint != null) {
-            tvHint.setTextColor(isNight ? 0xB3E3E5EA : 0xFF5F6368);
+            tvHint.setTextColor(isLiquidGlass(style)
+                    ? (isNight ? 0xEBFFFFFF : 0xFF1F2733)
+                    : (isNight ? 0xB3E3E5EA : 0xFF5F6368));
+            if (isLiquidGlass(style) && isNight) {
+                tvHint.setShadowLayer(4f, 0f, 1f, 0x66000000);
+            } else {
+                tvHint.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            }
         }
-        int iconTint = isNight ? 0xFFE3E5EA : 0xFF444746;
+        int iconTint = isLiquidGlass(style)
+                ? (isNight ? 0xFFF7FAFF : 0xFF202834)
+                : (isNight ? 0xFFE3E5EA : 0xFF444746);
         ImageView ivAi = searchPill.findViewById(R.id.btn_ai_mode);
         if (ivAi != null) {
             ivAi.setColorFilter(iconTint);
@@ -708,35 +1538,53 @@ public final class LauncherTheme {
         int style = getActiveSurfaceStyle(context);
 
         if (style == SURFACE_LIQUID_GLASS) {
-            panelCard.setBackground(makeLiquidGlassDrawable(isNight, 28f * density, 28f * density, 1.15f * density, false));
+            panelCard.setBackground(makeLiquidGlassDrawable(context, isNight, 28f * density, 28f * density, 0.95f * density, false));
+            LiquidGlassEngine.attachTouchSpecular(panelCard);
+            panelCard.setElevation(0f);
+        } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+            panelCard.setBackground(makeLiquidGlassIosLensDrawable(
+                    context, panelCard, isNight, LiquidGlassEngine.ROLE_POPUP_CARD,
+                    28f * density, 28f * density));
+            LiquidGlassEngine.attachTouchSpecular(panelCard);
+            panelCard.setElevation(0f);
         } else if (style == SURFACE_AMOLED_MINIMAL) {
             panelCard.setBackground(makeRoundedRectDrawable(
                     amoledSurfaceColor(isNight, 0xFA000000, 0xFCFFFFFF),
                     isNight ? 0x33FFFFFF : 0x20000000,
                     28f * density, 1.0f * density));
         } else {
-            int fill = isNight ? 0xF20B0C0E : withAlpha(resolveSystemColor(context, "system_neutral1_50", 0xFFF4F7FC), 0xF7);
-            int stroke = isNight ? 0x1AFFFFFF : 0x14000000;
-            panelCard.setBackground(makeRoundedRectDrawable(fill, stroke, 28f * density, 0.8f * density));
+            int fill = isNight ? 0xF7111216 : withAlpha(resolveSystemColor(context, "system_neutral1_50", 0xFFF2F5FA), 0xF9);
+            panelCard.setBackground(makeRoundedRectDrawable(fill, Color.TRANSPARENT, 28f * density, 0f));
         }
 
-        int textColor = textPrimary(isNight);
-        int iconTint = iconSecondary(isNight);
+        int textColor = isLiquidGlass(style)
+                ? (isNight ? 0xFFF7FAFF : 0xFF141820)
+                : textPrimary(isNight);
+        int iconTint = isLiquidGlass(style)
+                ? (isNight ? 0xFFF0F6FF : 0xFF1F2733)
+                : iconSecondary(isNight);
         int rowFill;
         int rowStroke;
+        float rowStrokeWidth = 0f;
         if (style == SURFACE_LIQUID_GLASS) {
-            rowFill = isNight ? 0x701E2838 : 0xB8FFFFFF;
-            rowStroke = isNight ? 0x3DFFFFFF : 0x90FFFFFF;
+            rowFill = isNight ? 0x2EFFFFFF : 0x5CFFFFFF;
+            rowStroke = isNight ? 0x16FFFFFF : 0x38FFFFFF;
+            rowStrokeWidth = 0.55f * density;
+        } else if (style == SURFACE_LIQUID_GLASS_IOS) {
+            rowFill = isNight ? 0x18FFFFFF : 0x24FFFFFF;
+            rowStroke = Color.TRANSPARENT;
+            rowStrokeWidth = 0f;
         } else if (style == SURFACE_AMOLED_MINIMAL) {
             rowFill = isNight ? 0xFF0E0E11 : 0xFFF3F5F8;
             rowStroke = isNight ? 0x24FFFFFF : 0x16000000;
+            rowStrokeWidth = 0.6f * density;
         } else {
-            rowFill = isNight ? 0xFF1B1C20 : 0xFFE9EEF6;
-            rowStroke = isNight ? 0x0FFFFFFF : 0x0A000000;
+            rowFill = isNight ? 0xFF25272F : 0xFFFFFFFF;
+            rowStroke = Color.TRANSPARENT;
         }
 
         float outerR = 20f * density;
-        float innerR = 6f * density;
+        float innerR = 5f * density;
         int[] rowIds = {
                 R.id.row_action_wallpaper,
                 R.id.row_action_widgets,
@@ -748,7 +1596,7 @@ public final class LauncherTheme {
             if (row != null) {
                 float topR = (idx == 0) ? outerR : innerR;
                 float botR = (idx == rowIds.length - 1) ? outerR : innerR;
-                row.setBackground(makeSegmentedRowDrawable(rowFill, rowStroke, topR, botR, 0.6f * density));
+                row.setBackground(makeSegmentedRowDrawable(rowFill, rowStroke, topR, botR, rowStrokeWidth));
             }
             if (row instanceof ViewGroup) {
                 ViewGroup vg = (ViewGroup) row;
@@ -757,7 +1605,13 @@ public final class LauncherTheme {
                     if (child instanceof ImageView) {
                         ((ImageView) child).setColorFilter(iconTint);
                     } else if (child instanceof TextView) {
-                        ((TextView) child).setTextColor(textColor);
+                        TextView tv = (TextView) child;
+                        tv.setTextColor(textColor);
+                        if (isLiquidGlass(style) && isNight) {
+                            tv.setShadowLayer(3f, 0f, 1f, 0x55000000);
+                        } else {
+                            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+                        }
                     }
                 }
             }

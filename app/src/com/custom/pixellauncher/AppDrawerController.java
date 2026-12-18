@@ -9,8 +9,8 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.widget.AbsListView;
 import android.widget.EditText;
-import android.widget.GridView;
 
 /**
  * Interactive Pixel-style App Drawer controller supporting real-time vertical finger tracking,
@@ -43,7 +43,7 @@ public class AppDrawerController {
 
     private final View homeScreen;
     private final View appDrawer;
-    private final GridView gvApps;
+    private final AbsListView gvApps;
     private final EditText etDrawerSearch;
     private final Host host;
 
@@ -52,7 +52,7 @@ public class AppDrawerController {
     private final int maxFlingVelocity;
 
     private VelocityTracker velocityTracker;
-    private ValueAnimator drawerAnimator;
+    private UiMotion.SpringHandle drawerSpring;
     private boolean isAnimatingToOpen = false;
     private boolean isAnimatingToClose = false;
 
@@ -71,7 +71,7 @@ public class AppDrawerController {
             Context context,
             View homeScreen,
             View appDrawer,
-            GridView gvApps,
+            AbsListView gvApps,
             EditText etDrawerSearch,
             Host host) {
         this.homeScreen = homeScreen;
@@ -143,7 +143,7 @@ public class AppDrawerController {
         initOrResetVelocityTracker(ev);
 
         boolean drawerShowing = (appDrawer.getVisibility() == View.VISIBLE);
-        boolean animRunning = (drawerAnimator != null && drawerAnimator.isRunning());
+        boolean animRunning = (drawerSpring != null && drawerSpring.isRunning());
 
         if (animRunning) {
             // Catch the app drawer cleanly mid-animation so the user can hold it mid-air
@@ -356,6 +356,7 @@ public class AppDrawerController {
         DisplayRefreshHelper.setFrameContentVelocity(appDrawer, 0f);
         DisplayRefreshHelper.requestInteractiveBoost(appDrawer.getContext(), false);
         resetDrawerSearchAndScrollTop();
+        if (gvApps != null) gvApps.setTranslationY(0f);
         host.onDrawerOpenFractionChanged(0f);
     }
 
@@ -373,8 +374,6 @@ public class AppDrawerController {
         }
 
         float dist = Math.abs(targetTransY - startTransY);
-        int duration = computeSettleDuration(dist, screenH, Math.abs(velocityY));
-
         isAnimatingToOpen = open;
         isAnimatingToClose = !open;
         homeScreen.setVisibility(View.VISIBLE);
@@ -382,46 +381,39 @@ public class AppDrawerController {
         DisplayRefreshHelper.requestInteractiveBoost(appDrawer.getContext(), true);
         DisplayRefreshHelper.setFrameContentVelocity(appDrawer, Math.abs(velocityY) > 10f ? velocityY : dist * 4f);
 
-        final DisplayRefreshHelper.FramePacer pacer = new DisplayRefreshHelper.FramePacer();
-        drawerAnimator = ValueAnimator.ofFloat(startTransY, targetTransY);
-        drawerAnimator.setDuration(duration);
-        drawerAnimator.setInterpolator(QUINTIC_EASE_OUT);
-        drawerAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                if (!pacer.shouldRender(animation)) return;
-                float transY = (float) animation.getAnimatedValue();
-                applyTransitionForTranslationY(transY, screenH);
-            }
-        });
-        drawerAnimator.addListener(new AnimatorListenerAdapter() {
-            private boolean canceled = false;
+        float clampedVel = Math.max(-8000f, Math.min(8000f, velocityY));
+        final UiMotion.SpringHandle[] holder = new UiMotion.SpringHandle[1];
+        holder[0] = UiMotion.startSpring(
+                startTransY, targetTransY, clampedVel, 390f, 0.80f, 0.9f,
+                new UiMotion.SpringListener() {
+                    @Override
+                    public void onUpdate(float transY) {
+                        applyTransitionForTranslationY(clamp(transY, 0f, screenH), screenH);
+                    }
 
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                canceled = true;
-            }
-
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                drawerAnimator = null;
-                isAnimatingToOpen = false;
-                isAnimatingToClose = false;
-                if (!canceled) {
-                    applyTransitionForTranslationY(targetTransY, screenH);
-                    onDrawerAnimationSettled(open);
-                }
-                if (!isDragging) {
-                    enableHardwareLayers(false);
-                }
-            }
-        });
-        drawerAnimator.start();
+                    @Override
+                    public void onEnd(boolean canceled) {
+                        if (drawerSpring == holder[0]) {
+                            drawerSpring = null;
+                        }
+                        isAnimatingToOpen = false;
+                        isAnimatingToClose = false;
+                        if (!canceled) {
+                            applyTransitionForTranslationY(targetTransY, screenH);
+                            onDrawerAnimationSettled(open);
+                        }
+                        if (!isDragging) {
+                            enableHardwareLayers(false);
+                        }
+                    }
+                });
+        drawerSpring = holder[0];
     }
 
     private void onDrawerAnimationSettled(boolean open) {
         DisplayRefreshHelper.setFrameContentVelocity(appDrawer, 0f);
         DisplayRefreshHelper.requestInteractiveBoost(appDrawer.getContext(), false);
+        if (gvApps != null) gvApps.setTranslationY(0f);
         if (open) {
             appDrawer.setVisibility(View.VISIBLE);
             homeScreen.setVisibility(View.VISIBLE);
@@ -435,13 +427,20 @@ public class AppDrawerController {
     private void applyTransitionForTranslationY(float transY, float screenH) {
         appDrawer.setTranslationY(transY);
         float openFraction = clamp(1f - (transY / Math.max(1f, screenH)), 0f, 1f);
-        appDrawer.setAlpha(clamp((openFraction - 0.03f) / 0.25f, 0f, 1f));
+        appDrawer.setAlpha(clamp((openFraction - 0.02f) / 0.22f, 0f, 1f));
+        if (gvApps != null) {
+            float density = gvApps.getResources().getDisplayMetrics().density;
+            gvApps.setTranslationY((1f - openFraction) * 18f * density);
+        }
 
-        float homeScale = 1.0f - (0.048f * openFraction);
+        float homeScale = 1.0f - (0.055f * openFraction);
         homeScreen.setScaleX(homeScale);
         homeScreen.setScaleY(homeScale);
-        homeScreen.setAlpha(1.0f - (0.24f * openFraction));
-        UiMotion.setBackdropBlurDp(homeScreen, 26f * openFraction);
+        int style = LauncherTheme.getActiveSurfaceStyle(appDrawer.getContext());
+        float fadeStrength = (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) ? 0.74f
+                : ((style == LauncherTheme.SURFACE_LIQUID_GLASS) ? 0.76f : 0.58f);
+        homeScreen.setAlpha(1.0f - (fadeStrength * openFraction));
+        UiMotion.setBackdropBlurDp(homeScreen, 30f * openFraction);
         host.onDrawerOpenFractionChanged(openFraction);
     }
 
@@ -487,9 +486,9 @@ public class AppDrawerController {
     }
 
     private void cancelAnimator() {
-        if (drawerAnimator != null) {
-            drawerAnimator.cancel();
-            drawerAnimator = null;
+        if (drawerSpring != null) {
+            drawerSpring.cancel();
+            drawerSpring = null;
         }
         isAnimatingToOpen = false;
         isAnimatingToClose = false;
