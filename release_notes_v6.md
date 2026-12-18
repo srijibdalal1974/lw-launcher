@@ -1,8 +1,13 @@
-## LW Launcher v6 (Beta Pre-release)
-
-> **Beta Disclaimer:** This is a **pre-release / beta** build (`versionCode 600`, `versionName 6.0-beta`). There is still significant work remaining, and **stability cannot be guaranteed**. Expect bugs, rough edges, and ongoing visual or behavioral changes.
+> [!CAUTION]
+> **BETA / PRE-RELEASE — STABILITY IS NOT GUARANTEED**
 >
-> **Looking for the stable release?** Please use **[LW Launcher v5.1](https://github.com/srijibdalal1974/lw-launcher/releases/tag/v5.1)**.
+> This is an unfinished **beta** build (`versionName 6.0-beta`, `versionCode 600`). There is still significant work remaining, and **stability cannot be guaranteed**. Expect bugs, glitches, rough edges, and ongoing visual or behavioral changes.
+>
+> **FOR THE STABLE RELEASE, GO TO [LW LAUNCHER v5.1](https://github.com/srijibdalal1974/lw-launcher/releases/tag/v5.1).**
+
+---
+
+## LW Launcher v6 (Beta Pre-release)
 
 ### What's Changed in This Beta
 - **Updated Surface Modes:** Added `Liquid Glass iOS` (`SURFACE_LIQUID_GLASS_IOS`) and reworked `Pixel Blur` (`SURFACE_LIQUID_GLASS`) alongside `Pixel Clean` and `AMOLED Minimal`, with blur fallback adjustments on Android 11–17.
