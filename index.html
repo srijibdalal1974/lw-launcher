@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LW Launcher v5.1 — Pixel-Grade Speed &amp; Liquid Glass Android Launcher</title>
-  <meta name="description" content="LW Launcher v5.1 is a pure-Java Android 11–17 home launcher (1.69 MB APK) with Liquid Glass, Pixel Clean &amp; AMOLED styles, live Widget Picker, resizeMode-aware Widget Stacks, Focus Profiles, and 60–180 Hz motion." />
+  <title>LW Launcher v6.0 — Real-Time Liquid Glass iOS &amp; Pixel Android Launcher</title>
+  <meta name="description" content="LW Launcher v6.0 is a pure-Java Android 11–17 home launcher (1.96 MB APK) with GPU AGSL Liquid Glass iOS optics, Pixel Blur / Pixel Clean / AMOLED modes, built-in GitHub auto-updater, live Widget Picker &amp; Stacks, Private Space &amp; App Lock, and 60–180 Hz motion." />
   <link rel="icon" type="image/png" href="assets/logo.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6.0" />
 </head>
 <body>
   <div class="ambient-glow" aria-hidden="true"></div>
@@ -16,10 +16,10 @@
       <a class="brand" href="#top">
         <img src="assets/logo.png" alt="LW Launcher logo" class="brand-logo" width="34" height="34" />
         <span class="brand-name">LW Launcher</span>
-        <span class="brand-badge">v5.1</span>
+        <span class="brand-badge">v6.0</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#preview">Live Demo</a>
+        <a href="#preview">Interactive Tour</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#features">Features</a>
         <a href="#compare">Compare</a>
@@ -32,25 +32,26 @@
   </header>
 
   <main id="top">
-    <!-- HERO WITH REAL PHONE CAPTURE -->
+    <!-- HERO WITH INTERACTIVE REAL PHONE SHOWCASE -->
     <section class="hero container">
       <div class="hero-copy">
-        <div class="eyebrow">v5.1 Public Release &bull; Pure Java &bull; Zero Root &bull; Android 11–17</div>
-        <h1>Pixel craft &amp; Liquid Glass at <span class="gradient-text">1.69 MB</span>.</h1>
+        <div class="eyebrow">v6.0 Stable Release &bull; Pure Java &bull; Zero Root &bull; Android 11–17</div>
+        <h1>Real AGSL Liquid Glass &amp; Pixel speed in <span class="gradient-text">1.96 MB</span>.</h1>
         <p class="lead">
-          Built from scratch in pure Java without Gradle bloat. LW Launcher v5.1 pairs authentic Material You theming,
-          three visual surface modes (<strong>Pixel Clean</strong>, <strong>Liquid Glass</strong>, <strong>AMOLED Minimal</strong>),
-          a live expandable Widget Picker, smart Widget Stacks, and Lawnchair-parity customization with silky 60–180 Hz frame pacing.
+          Built from scratch in pure Java without Gradle bloat. LW Launcher v6.0 delivers real-time GPU
+          <strong>Liquid Glass iOS</strong> refraction, <strong>Pixel Blur</strong>, <strong>Pixel Clean</strong>, and
+          <strong>AMOLED</strong> modes, a built-in GitHub auto-updater, Private Space &amp; App Lock, smart 10-minute media pin expiry,
+          and smooth 60–180 Hz motion.
         </p>
 
         <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v5.1/LW_Launcher_v5.1.apk">
-            Download v5.1 APK
-            <span class="btn-sub">1.69 MB</span>
+          <a class="btn btn-primary" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk">
+            Download v6.0 APK
+            <span class="btn-sub">1.96 MB</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v5.1/LW_Launcher_v5.1.aab">
+          <a class="btn btn-secondary" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.aab">
             App Bundle (.AAB)
-            <span class="btn-sub">1.30 MB</span>
+            <span class="btn-sub">1.42 MB</span>
           </a>
           <a class="btn btn-ghost" href="https://github.com/srijibdalal1974/lw-launcher" target="_blank" rel="noopener">
             GitHub Repo &nearr;
@@ -59,226 +60,177 @@
 
         <div class="stats-strip" role="list">
           <div class="stat-pill" role="listitem">
-            <strong>1.69 MB</strong>
-            <span>Universal APK</span>
+            <strong>1.96 MB</strong>
+            <span>Signed APK</span>
           </div>
           <div class="stat-pill" role="listitem">
-            <strong>180 Hz</strong>
-            <span>Display Pacing</span>
+            <strong>AGSL GPU</strong>
+            <span>Liquid Glass iOS</span>
           </div>
           <div class="stat-pill" role="listitem">
             <strong>API 30–36+</strong>
             <span>Android 11–17</span>
           </div>
           <div class="stat-pill" role="listitem">
-            <strong>3 Styles</strong>
-            <span>Glass &bull; Pixel &bull; OLED</span>
+            <strong>Auto-Update</strong>
+            <span>GitHub Releases</span>
           </div>
         </div>
       </div>
 
       <!-- INTERACTIVE REAL ON-DEVICE SCREENSHOT PHONE -->
       <div class="hero-preview" id="preview">
-        <div class="preview-controls real-controls" role="group" aria-label="Real device screenshot switcher">
-          <div class="control-group">
-            <span class="control-label">Real Phone Captures &bull; Moto G34 5G (Android 17)</span>
-            <div class="seg-grid" id="heroShotPills">
-              <button type="button" class="seg-btn active" data-shot="0">Home</button>
-              <button type="button" class="seg-btn" data-shot="1">Resize &amp; Stack</button>
-              <button type="button" class="seg-btn" data-shot="2">Widget Picker</button>
-              <button type="button" class="seg-btn" data-shot="3">App Drawer</button>
-              <button type="button" class="seg-btn" data-shot="4">Customize</button>
-              <button type="button" class="seg-btn" data-shot="5">Settings</button>
+        <div class="preview-controls real-controls" role="group" aria-label="Interactive device screenshot switcher">
+          <div class="control-head-row">
+            <span class="control-label">Pixel 11 Pro XL &bull; Android 17 (Live Captures)</span>
+            <div class="tour-tools">
+              <button type="button" class="mini-toggle active" id="togglePinsBtn" aria-pressed="true" title="Toggle interactive callout pins">
+                ● Pins
+              </button>
+              <button type="button" class="mini-toggle" id="toggleTourBtn" aria-pressed="false" title="Auto-cycle screenshots">
+                ▶ Tour
+              </button>
             </div>
+          </div>
+          <div class="seg-grid" id="heroShotPills">
+            <button type="button" class="seg-btn active" data-shot="0">Home</button>
+            <button type="button" class="seg-btn" data-shot="1">Glass Popup</button>
+            <button type="button" class="seg-btn" data-shot="2">App Drawer</button>
+            <button type="button" class="seg-btn" data-shot="3">Private</button>
+            <button type="button" class="seg-btn" data-shot="4">Widgets</button>
+            <button type="button" class="seg-btn" data-shot="5">Surface Mode</button>
           </div>
         </div>
 
-        <div class="real-phone-frame" id="heroPhoneFrame" title="Click screenshot to inspect full screen">
-          <div class="real-phone-notch" aria-hidden="true"></div>
-          <img
-            id="heroShotImg"
-            src="assets/screenshots/home.png"
-            alt="LW Launcher v5.1 real on-device screenshot"
-            loading="eager"
-          />
-          <button type="button" class="zoom-chip" id="heroZoomBtn" aria-label="Expand screenshot fullscreen">
-            ⤢ Expand
-          </button>
+        <div class="phone-stage">
+          <button type="button" class="stage-nav stage-prev" id="heroPrevBtn" aria-label="Previous screenshot">&#8249;</button>
+
+          <div class="real-phone-frame interactive-tilt" id="heroPhoneFrame" tabindex="0" aria-label="Interactive phone preview — swipe or use arrow keys">
+            <div class="phone-glint" id="phoneGlint" aria-hidden="true"></div>
+            <div class="real-phone-notch" aria-hidden="true"></div>
+            <img
+              id="heroShotImg"
+              src="assets/screenshots/v60_home.png"
+              alt="LW Launcher v6.0 Home Screen"
+              loading="eager"
+              draggable="false"
+            />
+            <div class="hotspot-layer" id="hotspotLayer" aria-label="Interactive feature callouts"></div>
+            <div class="hotspot-tooltip" id="hotspotTooltip" role="status" aria-live="polite"></div>
+            <span class="shot-index-chip" id="heroCounterChip">1 / 10</span>
+            <button type="button" class="zoom-chip" id="heroZoomBtn" aria-label="Expand screenshot fullscreen">
+              ⤢ Inspect
+            </button>
+          </div>
+
+          <button type="button" class="stage-nav stage-next" id="heroNextBtn" aria-label="Next screenshot">&#8250;</button>
         </div>
 
         <div class="shot-caption-pill" id="heroShotCaption">
-          <strong>Material You Home</strong> &mdash; Standalone At a Glance Weather, Charging Status, Themed Icons &amp; Dock
+          <strong>Material You Home</strong> &mdash; At a Glance weather &amp; charging chips, uniform Home/Dock icon sizing, and Liquid Glass iOS Search bar.
         </div>
+        <div class="hero-hint">Tip: Hover/tilt phone, tap pulsing pins, swipe left/right, or click to zoom full resolution.</div>
       </div>
     </section>
 
-    <!-- REAL ON-DEVICE SCREENSHOTS GALLERY -->
+    <!-- REAL ON-DEVICE SCREENSHOTS GALLERY WITH FILTERS -->
     <section class="section container" id="screenshots">
       <div class="section-head">
-        <span class="tag-pill">100% Real On-Device Captures</span>
-        <h2>Captured Directly on Android 17 Hardware</h2>
-        <p>Every screen below comes straight from a live device running LW Launcher v5.1 &mdash; tap any card to inspect full resolution.</p>
+        <span class="tag-pill">100% Real On-Device Captures &bull; Zero Promo Apps</span>
+        <h2>Explore Every Screen of LW Launcher v6.0</h2>
+        <p>Captured directly on a Pixel 11 Pro XL running Android 17. Filter by category or tap any card to open the zoomable lightbox.</p>
       </div>
 
-      <div class="gallery-grid" id="screenshotsGallery">
-        <article class="shot-card" data-shot-idx="0" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/home.png" alt="LW Launcher Material You Home Screen" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Home Workspace</span>
-            <h3>Material You Home &amp; At a Glance</h3>
-            <p>Weather &amp; charging chips, themed icons matching wallpaper pigments, smart folders, and the full-color Google dock bar.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="1" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/resize.png" alt="LW Launcher Smart Widget Resize & Quick Actions" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Widget Engine</span>
-            <h3>Smart Resizing &amp; Quick Action Bar</h3>
-            <p>Respects native widget <code>resizeMode</code> axes with crisp 4-edge handles and a frosted <code>Done / Settings / + Stack / Remove</code> pill.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="2" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/widgets.png" alt="LW Launcher Expandable Glass Widget Picker" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Widget Picker</span>
-            <h3>Expandable Live Widget Previews</h3>
-            <p>Instant search, Personal/Work tabs, Pixel Essentials, cell span badges, real Android 12–17 previews, and tap or drag placement.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="3" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/drawer.png" alt="LW Launcher Liquid Glass App Drawer" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">App Drawer</span>
-            <h3>Categories, Predictions &amp; Capsule Search</h3>
-            <p>1:1 interactive pull-up drawer with Recent &amp; suggested apps, Social/Media/Work/Games filter pills, A–Z scrubber, and Gemini/Mic/Lens.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="4" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/customize.png" alt="LW Launcher Customization Panel & Wallpapers" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Customization</span>
-            <h3>Wallpapers &amp; Focus Home Profiles</h3>
-            <p>Apply bundled high-res landscapes or device wallpapers with instant Material You tint sync, plus Standard/Work/Evening/Travel snapshots.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="5" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/settings.png" alt="LW Launcher Home Settings" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Home Settings</span>
-            <h3>Pixel Clean, Liquid Glass &amp; AMOLED</h3>
-            <p>Switch surface engines live alongside Lawnchair-parity Home, Dock, At a Glance, Drawer, Folder, Status Bar, and Gesture controls.</p>
-          </div>
-        </article>
-
-        <article class="shot-card" data-shot-idx="6" tabindex="0" role="button">
-          <div class="shot-media">
-            <img src="assets/screenshots/folder.png" alt="LW Launcher Morphing App Folder" loading="lazy" />
-          </div>
-          <div class="shot-info">
-            <span class="shot-tag">Smart Folders</span>
-            <h3>Auto-Named Morphing Folders</h3>
-            <p>Smooth open/close morph animations, automatic category naming, Material You icon preservation during drag, and smart layout push-aside.</p>
-          </div>
-        </article>
+      <div class="filter-bar" id="galleryFilters" role="tablist" aria-label="Filter screenshots by category">
+        <button type="button" class="filter-chip active" data-filter="all" role="tab" aria-selected="true">All (10)</button>
+        <button type="button" class="filter-chip" data-filter="home" role="tab" aria-selected="false">Home &amp; Popups</button>
+        <button type="button" class="filter-chip" data-filter="widgets" role="tab" aria-selected="false">Widgets</button>
+        <button type="button" class="filter-chip" data-filter="drawer" role="tab" aria-selected="false">Drawer &amp; Privacy</button>
+        <button type="button" class="filter-chip" data-filter="settings" role="tab" aria-selected="false">Glass &amp; Settings</button>
       </div>
+
+      <div class="gallery-grid" id="screenshotsGallery"></div>
     </section>
 
-    <!-- CORE & V5.1 FEATURES -->
+    <!-- CORE & V6.0 FEATURES -->
     <section class="section container" id="features">
       <div class="section-head">
-        <h2>Everything Built Into LW Launcher v5.1</h2>
-        <p>Every major Pixel Launcher and Lawnchair power feature, written cleanly in pure Java with zero heavy frameworks.</p>
+        <h2>Everything Built Into LW Launcher v6.0</h2>
+        <p>Every major Pixel Launcher and Lawnchair power feature, engineered cleanly in pure Java with zero heavy frameworks.</p>
       </div>
 
       <div class="cards-grid">
         <article class="feature-card">
           <div class="f-icon">🧊</div>
-          <h3>Liquid Glass, Pixel Clean &amp; AMOLED</h3>
-          <p>Switch instantly between frosted translucent <strong>Liquid Glass</strong>, adaptive <strong>Pixel Clean</strong>, and pitch-black <strong>AMOLED Minimal</strong> across Android 11–17 using <code>RenderEffect</code> quantization or a fast Android 11 scrim.</p>
+          <h3>Liquid Glass iOS (GPU AGSL) &amp; 4 Modes</h3>
+          <p>Switch live between <strong>Liquid Glass iOS</strong> (API 33+ AGSL refraction, dome lensing, chromatic dispersion, vibrancy &amp; specular rim), <strong>Pixel Blur</strong>, <strong>Pixel Clean</strong>, and <strong>AMOLED</strong>—with graceful API 30–32 fallbacks and a live density slider.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="f-icon">⬇</div>
+          <h3>Built-In GitHub Auto-Updater</h3>
+          <p>Checks GitHub Releases automatically (toggleable in <strong>About</strong>), displays What's New notes, restricts downloads to HTTPS GitHub hosts, validates SHA-256 digests, downloads the APK, and opens Android's installer in-place.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="f-icon">🎵</div>
+          <h3>At a Glance &amp; 10-Min Media Pin Expiry</h3>
+          <p>Live weather, flashlight toggle, active timer, upcoming calendar events, next alarm, battery &amp; DND chips, plus MediaSession controls that automatically vanish 10 minutes after playback pauses or stops.</p>
         </article>
 
         <article class="feature-card">
           <div class="f-icon">🧩</div>
-          <h3>Expandable Live Widget Picker</h3>
-          <p>Pixel/Lawnchair-inspired accordion picker with live <code>previewLayout</code> previews, span badges, Search &amp; Work profile tabs, Pixel Essentials, hold-to-drag placement, and scrollable vertical <strong>Widget Stacks</strong>.</p>
+          <h3>Widget Picker, Stacks &amp; Smart Reflow</h3>
+          <p>Full-screen Featured &amp; Browse picker with live previews, vertical swipeable Widget Stacks, <code>resizeMode</code>-aware handles with <code>ACTION_CANCEL</code> restore, and fixed reflow that packs displaced apps cleanly onto the next page.</p>
         </article>
 
         <article class="feature-card">
-          <div class="f-icon">📐</div>
-          <h3>resizeMode-Aware Widget Resizing</h3>
-          <p>Detects <code>RESIZE_NONE</code>, <code>RESIZE_HORIZONTAL</code>, <code>RESIZE_VERTICAL</code>, and <code>RESIZE_BOTH</code> cleanly, adds 38dp edge touch targets only on supported axes, and prevents drawer/long-press conflicts during drags.</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="f-icon">🌄</div>
-          <h3>Bundled &amp; Device Wallpapers + Monet</h3>
-          <p>Live device wallpaper detection synced with bundled scenic presets, automatic light/dark wallpaper luminance detection for status bar contrast, and synchronized Material You app icons inside Home, Drag, and Folders.</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="f-icon">⚙</div>
-          <h3>Full Lawnchair-Parity Customization</h3>
-          <p>Infinite page scroll, wallpaper parallax, dot/pill page indicators, 4 or 5 dock icons, 2×2 to 16×9 grids, label scale (85–115%), two-line labels, icon drop shadows, custom gestures, and Private Vault app hiding.</p>
+          <div class="f-icon">🔒</div>
+          <h3>Private Space &amp; App Lock</h3>
+          <p>Bottom-of-drawer Private Space protected by biometric, screen lock, or Launcher PIN. Privating an app removes it immediately from <strong>Home, Dock, Folders, pinned shortcuts, and App Drawer</strong> and filters it on reload.</p>
         </article>
 
         <article class="feature-card">
           <div class="f-icon">🚀</div>
-          <h3>Continuous Pixel Morph &amp; 180 Hz Pacing</h3>
-          <p><code>LaunchTransitionView</code> morphs icons into splash windows while <code>DisplayRefreshHelper</code> scales fling tension and surface frame rates up to 180 Hz on supported screens.</p>
+          <h3>Instant Popups &amp; Continuous Launch</h3>
+          <p>Long-press popups appear while holding with haptic feedback and dismiss on drag. Home &amp; Dock share uniform sizing (<code>70%–130%</code> slider), with continuous rounded-icon launch transitions on pure black/white cards.</p>
         </article>
       </div>
     </section>
 
-    <!-- V5.1 HIGHLIGHTS BANNER -->
+    <!-- V6.0 HIGHLIGHTS BANNER -->
     <section class="section container" id="changelog">
       <div class="roadmap-banner">
         <div class="roadmap-head">
-          <span class="tag-pill">What's New in v5.1</span>
-          <h2>Upgraded From Prototype to Flagship Daily Driver</h2>
-          <p>Combining Pixel smoothness, Liquid Glass depth, and zero-root customization in one self-contained pure-Java package.</p>
+          <span class="tag-pill">What's New in v6.0</span>
+          <h2>Graduated From Beta to Full Stable Daily Driver</h2>
+          <p>Major optical, stability, privacy, and usability upgrades built directly from real-device testing on Android 17.</p>
         </div>
 
         <div class="roadmap-grid">
           <div class="road-item">
-            <h4>Workspace Push-Aside Animation</h4>
-            <p>Dragging icons into occupied cells smoothly slides icons and whole rows aside while keeping folder creation responsive.</p>
+            <h4>Android 17 AGSL Fix &amp; Clearer Glass</h4>
+            <p>Fixed the API 37 SkSL <code>unpremul</code> collision and tuned per-role frost blur so refraction, chromatic fringes, and rims look crisp and readable.</p>
           </div>
           <div class="road-item">
-            <h4>Drawer Cancel &amp; Closing Morph</h4>
-            <p>Top drag zone adds a clear Cancel drop target alongside Remove/Uninstall, paired with fluid folder open &amp; close physics.</p>
+            <h4>Frame-Paced Drawer Search Glass</h4>
+            <p>Switched the App Drawer search pill backdrop to <code>OnPreDrawListener</code> with overlapping-region culling and dirty gating for fluid scrolling.</p>
           </div>
           <div class="road-item">
-            <h4>Standalone Open-Meteo Weather</h4>
-            <p>Real-time weather &amp; battery insights in At a Glance plus a full-height Discover briefing feed, working on every Android OEM.</p>
+            <h4>Big Widget Page Reflow Fix</h4>
+            <p>Placing or resizing large widgets now fills free slots on existing/next pages instead of scattering one app per new page.</p>
           </div>
           <div class="road-item">
-            <h4>Universal Search &amp; Commands</h4>
-            <p>App search, device Contacts quick-call/SMS, instant unit math, web engines (Google, DDG, Brave, ChatGPT, Perplexity), and quick actions.</p>
+            <h4>10-Minute Media Pin Cleanup</h4>
+            <p>Prevents paused or closed players from keeping stuck music cards on Home using <code>PlaybackState</code> elapsed-time expiry and active-session priority.</p>
           </div>
           <div class="road-item">
-            <h4>Focus Home Snapshots</h4>
-            <p>Instant JSON snapshots per mode (<code>Standard</code>, <code>Work</code>, <code>Evening</code>, <code>Travel</code>) plus Export &amp; Restore backup bundles.</p>
+            <h4>Private Space Home Sync</h4>
+            <p>Privating an app now immediately removes it from Home screen pages, Dock, Folders, and pinned shortcuts—and filters it on cold load.</p>
           </div>
           <div class="road-item">
             <h4>Zero-Gradle Signing Pipeline</h4>
-            <p>Builds both universal signed <code>.apk</code> and Play-ready <code>.aab</code> in seconds with <code>aapt2</code>, <code>d8</code>, <code>apksigner</code>, and <code>bundletool</code>.</p>
+            <p>Builds both signed universal <code>.apk</code> and signed <code>.aab</code> bundle in seconds via <code>aapt2</code>, <code>d8</code>, <code>apksigner</code>, and <code>bundletool</code>.</p>
           </div>
         </div>
       </div>
@@ -287,8 +239,8 @@
     <!-- COMPARISON TABLE -->
     <section class="section container" id="compare">
       <div class="section-head">
-        <h2>How LW Launcher v5.1 Compares</h2>
-        <p>Lightweight architecture engineered for zero-root versatility and modern Android 11–17 visuals.</p>
+        <h2>How LW Launcher v6.0 Compares</h2>
+        <p>Compact, zero-root architecture engineered for modern Android 11–17 visuals and daily-driver reliability.</p>
       </div>
 
       <div class="table-wrap">
@@ -296,7 +248,7 @@
           <thead>
             <tr>
               <th>Capability</th>
-              <th>LW Launcher v5.1</th>
+              <th>LW Launcher v6.0</th>
               <th>Stock Pixel Launcher</th>
               <th>Lawnchair (Zero-Root)</th>
             </tr>
@@ -304,39 +256,39 @@
           <tbody>
             <tr>
               <td>APK Download Footprint</td>
-              <td><span class="check-yes">1.69 MB (with wallpapers &amp; engines)</span></td>
+              <td><span class="check-yes">1.96 MB (pure Java)</span></td>
               <td>System Priv-App Only</td>
               <td>~18–25 MB</td>
             </tr>
             <tr>
               <td>Visual Surface Engine</td>
-              <td><span class="check-yes">Liquid Glass + Pixel Clean + AMOLED</span></td>
+              <td><span class="check-yes">AGSL Liquid Glass iOS + Pixel Blur + Clean + AMOLED</span></td>
               <td>Material You only</td>
               <td>Standard Launcher3</td>
             </tr>
             <tr>
-              <td>Zero-Root Widget Stacks &amp; Live Picker</td>
-              <td><span class="check-yes">Built-in + resizeMode Guard</span></td>
+              <td>Built-In GitHub Auto-Updater</td>
+              <td><span class="check-yes">Yes (SHA-256 verified)</span></td>
+              <td>System updates only</td>
+              <td>External / Manual</td>
+            </tr>
+            <tr>
+              <td>Widget Stacks &amp; Live Picker</td>
+              <td><span class="check-yes">Built-in + smart reflow</span></td>
               <td>No Widget Stacks</td>
-              <td>Experimental / No Stacks</td>
+              <td>No Widget Stacks</td>
             </tr>
             <tr>
-              <td>Focus Home Layout Profiles</td>
-              <td><span class="check-yes">Standard / Work / Evening / Travel</span></td>
-              <td>Not available</td>
-              <td>Not available</td>
+              <td>Private Space + Per-App Lock</td>
+              <td><span class="check-yes">Biometric / PIN + Home sync</span></td>
+              <td>System Private Space only</td>
+              <td>Basic hidden apps</td>
             </tr>
             <tr>
-              <td>Standalone Open-Meteo At a Glance</td>
-              <td><span class="check-yes">Works on any OEM</span></td>
-              <td>Google App / Pixel only</td>
+              <td>Standalone At a Glance + Media Pin</td>
+              <td><span class="check-yes">Open-Meteo + 10-min expiry</span></td>
+              <td>Pixel / Google App only</td>
               <td>Requires extra bridge</td>
-            </tr>
-            <tr>
-              <td>Pure Java &amp; Zero-Gradle Pipeline</td>
-              <td><span class="check-yes">AAPT2 + D8 + Bundletool</span></td>
-              <td>AOSP Soong Build</td>
-              <td>Heavy Gradle + Kotlin</td>
             </tr>
           </tbody>
         </table>
@@ -347,27 +299,35 @@
     <section class="section container" id="download">
       <div class="download-card">
         <div class="dl-left">
-          <span class="tag-pill">Latest Release &bull; Signed Production Build</span>
-          <h2>LW Launcher v5.1</h2>
+          <span class="tag-pill">Latest Release &bull; Signed v6.0 Build</span>
+          <h2>LW Launcher v6.0</h2>
           <p>Signed with release keystore (<code>release.keystore</code>), zipaligned, and verified with <code>apksigner</code> and <code>bundletool validate</code>.</p>
           <ul class="dl-meta">
             <li><strong>Minimum Android:</strong> Android 11 (API 30)</li>
             <li><strong>Target SDK:</strong> Android 16 / 17 (API 36)</li>
-            <li><strong>Universal APK Size:</strong> 1,769,756 bytes (1.69 MB)</li>
-            <li><strong>APK SHA-256:</strong> <code>ab5ea3e554b12e7e33b65ea680c6aa027fd11ec2e06df8458f2f76e4aa8df78b</code></li>
-            <li><strong>App Bundle Size:</strong> 1,360,528 bytes (1.30 MB)</li>
-            <li><strong>AAB SHA-256:</strong> <code>26eb098bc8397066b99c3d41996d1284caf86f3e69b7121a43c0b21c12cf1f2d</code></li>
+            <li><strong>Universal APK Size:</strong> 2,053,265 bytes (1.96 MB)</li>
+            <li>
+              <strong>APK SHA-256:</strong>
+              <code id="apkSha">da0d1b3b84452f802f73815e0531b9986526feb39bc92e933705ba2f140f251d</code>
+              <button type="button" class="copy-sha-btn" data-copy-target="apkSha">Copy</button>
+            </li>
+            <li><strong>App Bundle (.AAB) Size:</strong> 1,492,676 bytes (1.42 MB)</li>
+            <li>
+              <strong>AAB SHA-256:</strong>
+              <code id="aabSha">4faf947feb24f8b97061285e1832685e1129f51e99a055742278f39bbe65d36e</code>
+              <button type="button" class="copy-sha-btn" data-copy-target="aabSha">Copy</button>
+            </li>
           </ul>
         </div>
         <div class="dl-actions">
-          <a class="btn btn-primary btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v5.1/LW_Launcher_v5.1.apk">
-            Download LW_Launcher_v5.1.apk
+          <a class="btn btn-primary btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk">
+            Download LW_Launcher_v6.0.apk
           </a>
-          <a class="btn btn-secondary btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v5.1/LW_Launcher_v5.1.aab">
-            Download LW_Launcher_v5.1.aab
+          <a class="btn btn-secondary btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.aab">
+            Download LW_Launcher_v6.0.aab
           </a>
-          <a class="btn btn-ghost btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases" target="_blank" rel="noopener">
-            All GitHub Releases &nearr;
+          <a class="btn btn-ghost btn-block" href="https://github.com/srijibdalal1974/lw-launcher/releases/tag/v6.0" target="_blank" rel="noopener">
+            Full v6.0 Release Notes &nearr;
           </a>
         </div>
       </div>
@@ -385,7 +345,7 @@ python build_release.py</code></pre>
     <div class="container footer-row">
       <div class="footer-brand">
         <img src="assets/logo.png" alt="" width="24" height="24" />
-        <span>LW Launcher v5.1 &bull; Apache License 2.0</span>
+        <span>LW Launcher v6.0 &bull; Apache License 2.0</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/srijibdalal1974/lw-launcher" target="_blank" rel="noopener">Source</a>
@@ -395,17 +355,26 @@ python build_release.py</code></pre>
     </div>
   </footer>
 
-  <!-- LIGHTBOX MODAL -->
+  <!-- INTERACTIVE LIGHTBOX MODAL WITH ZOOM & THUMBNAIL STRIP -->
   <div class="lightbox" id="shotLightbox" aria-hidden="true" role="dialog" aria-label="Screenshot preview dialog">
-    <button type="button" class="lb-close" id="lbCloseBtn" aria-label="Close lightbox">&times;</button>
+    <div class="lb-topbar">
+      <span class="lb-counter" id="lbCounter">1 / 10</span>
+      <div class="lb-top-actions">
+        <button type="button" class="lb-tool-btn" id="lbZoomToggle" aria-pressed="false">🔍 Zoom</button>
+        <button type="button" class="lb-close" id="lbCloseBtn" aria-label="Close lightbox">&times;</button>
+      </div>
+    </div>
     <button type="button" class="lb-nav lb-prev" id="lbPrevBtn" aria-label="Previous screenshot">&#8249;</button>
     <figure class="lb-figure">
-      <img id="lbImg" src="" alt="" />
+      <div class="lb-img-wrap" id="lbImgWrap">
+        <img id="lbImg" src="" alt="" draggable="false" />
+      </div>
       <figcaption id="lbCaption"></figcaption>
     </figure>
     <button type="button" class="lb-nav lb-next" id="lbNextBtn" aria-label="Next screenshot">&#8250;</button>
+    <div class="lb-thumbs" id="lbThumbs" aria-label="Screenshot thumbnails"></div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=6.0"></script>
 </body>
 </html>
