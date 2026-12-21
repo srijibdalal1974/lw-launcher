@@ -17,13 +17,9 @@
 </p>
 
 <p align="center">
-  <a href="https://srijibdalal1974.github.io/lw-launcher/">
-    <img src="https://img.shields.io/badge/Interactive_Website_%26_Tour-srijibdalal1974.github.io/lw--launcher-2563EB?style=for-the-badge&logo=android&logoColor=white" alt="Interactive Website & Screenshots" />
-  </a>
-  &nbsp;
-  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk">
-    <img src="https://img.shields.io/badge/Download_v6.0_APK-1.96_MB-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Download v6.0 APK" />
-  </a>
+  <a href="https://srijibdalal1974.github.io/lw-launcher/?v=6.0"><img src="https://img.shields.io/badge/Interactive_Website_%26_Tour-srijibdalal1974.github.io/lw--launcher-2563EB?style=for-the-badge&logo=android&logoColor=white" alt="Interactive Website & Screenshots" /></a>
+  <br />
+  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk"><img src="https://img.shields.io/badge/Download_v6.0_APK-1.96_MB-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Download v6.0 APK" /></a>
 </p>
 
 ---
