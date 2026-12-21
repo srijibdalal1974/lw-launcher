@@ -9,16 +9,20 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-6.0-blue.svg" alt="Version 6.0" />
-  <img src="https://img.shields.io/badge/Platform-Android_11--17-brightgreen.svg" alt="Android 11-17" />
-  <img src="https://img.shields.io/badge/Language-Pure_Java-orange.svg" alt="Pure Java" />
-  <img src="https://img.shields.io/badge/APK_Size-1.96_MB-blue.svg" alt="APK Size 1.96 MB" />
-  <img src="https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg" alt="Apache 2.0" />
+  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/tag/v6.0"><img src="https://img.shields.io/badge/Version-6.0-blue.svg" alt="Version 6.0" /></a>
+  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/tag/v6.0"><img src="https://img.shields.io/badge/Platform-Android_11--17-brightgreen.svg" alt="Android 11-17" /></a>
+  <a href="https://github.com/srijibdalal1974/lw-launcher/tree/main/app/src/com/custom/pixellauncher"><img src="https://img.shields.io/badge/Language-Pure_Java-orange.svg" alt="Pure Java" /></a>
+  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk"><img src="https://img.shields.io/badge/APK_Size-1.96_MB-blue.svg" alt="APK Size 1.96 MB" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-lightgrey.svg" alt="Apache 2.0" /></a>
 </p>
 
 <p align="center">
   <a href="https://srijibdalal1974.github.io/lw-launcher/">
     <img src="https://img.shields.io/badge/Interactive_Website_%26_Tour-srijibdalal1974.github.io/lw--launcher-2563EB?style=for-the-badge&logo=android&logoColor=white" alt="Interactive Website & Screenshots" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/srijibdalal1974/lw-launcher/releases/download/v6.0/LW_Launcher_v6.0.apk">
+    <img src="https://img.shields.io/badge/Download_v6.0_APK-1.96_MB-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Download v6.0 APK" />
   </a>
 </p>
 
