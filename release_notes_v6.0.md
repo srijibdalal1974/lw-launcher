@@ -99,14 +99,15 @@ Four surface modes selectable in **Home settings → Other → Material Surface 
 - Fixed stale music pin lingering indefinitely after playback paused or the app was closed (now expires after 10 minutes and never resurrects stopped sessions as playing).
 - Fixed big widget placement/resizing scattering displaced apps onto one brand-new page per app (`pushAppsOutOfOverlayRect`) and triggering redundant layout rebuilds.
 - Fixed widget resize `ACTION_CANCEL` committing unintended shrinks/displacements.
+- Fixed apps moved to Private Space remaining visible on the Home screen, Dock, Folders, or pinned shortcuts (now removed immediately and filtered on load).
 - Fixed Widget Picker background lag, delayed long-press popups (now open while holding with haptics), inconsistent Home/Dock icon sizes, launch card background/emblem clipping, and misplaced sparkle icons.
 
 ---
 
 ## Release Assets
 - **LW_Launcher_v6.0.apk** (`2,053,265 bytes` / `2,005.1 KB`) — Signed universal APK (Android 11–17)
-  - SHA-256: `bcd9cbbad32f6143c62c782efe09e9f1bd488b18e4f3e3d5b44a1a14d03182b0`
-- **LW_Launcher_v6.0.aab** (`1,492,155 bytes` / `1,457.2 KB`) — Signed `.aab` bundle
-  - SHA-256: `c344be47a30e053f3a58ad46245e8b661dd80d168a6ba191db1d5a6e0e0ca382`
+  - SHA-256: `da0d1b3b84452f802f73815e0531b9986526feb39bc92e933705ba2f140f251d`
+- **LW_Launcher_v6.0.aab** (`1,492,676 bytes` / `1,457.7 KB`) — Signed `.aab` bundle
+  - SHA-256: `4faf947feb24f8b97061285e1832685e1129f51e99a055742278f39bbe65d36e`
 
 *(Generic `LW_Launcher.apk` and `LW_Launcher.aab` copies of the same `v6.0` build are also attached. Previous beta `v6` and stable `v5.1` releases remain available in Releases.)*

@@ -4895,6 +4895,7 @@ public class MainActivity extends Activity {
         String json = prefs.getString(KEY_PAGES_JSON, null);
 
         pages.clear();
+        Set<String> hiddenPkgs = ProfileHelper.getVaultHiddenPackages(this);
 
         if (json != null && !json.isEmpty()) {
             try {
@@ -4913,8 +4914,9 @@ public class MainActivity extends Activity {
                         if (type == LauncherItem.TYPE_APP) {
                             String pkg = obj.optString("pkg");
                             String act = obj.optString("act");
+                            if (hiddenPkgs.contains(pkg)) continue;
                             AppInfo app = findApp(pkg, act);
-                            if (app != null) {
+                            if (app != null && !app.isPrivateProfile) {
                                 pageList.set(slot, new LauncherItem(app));
                             }
                         } else if (type == LauncherItem.TYPE_SHORTCUT) {
@@ -4922,6 +4924,7 @@ public class MainActivity extends Activity {
                             String sId = obj.optString("sId");
                             String sLabel = obj.optString("sLabel");
                             long sUser = obj.optLong("sUser", 0L);
+                            if (hiddenPkgs.contains(sPkg)) continue;
                             Drawable sIcon = resolvePinnedShortcutDrawable(sPkg, sId, sUser);
                             if (!sPkg.isEmpty() && !sId.isEmpty()) {
                                 pageList.set(slot, new LauncherItem(sPkg, sId, sLabel, sUser, sIcon));
@@ -4933,8 +4936,10 @@ public class MainActivity extends Activity {
                             if (appsArr != null) {
                                 for (int a = 0; a < appsArr.length(); a++) {
                                     JSONObject aObj = appsArr.getJSONObject(a);
-                                    AppInfo app = findApp(aObj.optString("pkg"), aObj.optString("act"));
-                                    if (app != null) {
+                                    String aPkg = aObj.optString("pkg");
+                                    if (hiddenPkgs.contains(aPkg)) continue;
+                                    AppInfo app = findApp(aPkg, aObj.optString("act"));
+                                    if (app != null && !app.isPrivateProfile) {
                                         folder.apps.add(app);
                                     }
                                 }
@@ -9906,6 +9911,7 @@ public class MainActivity extends Activity {
         }
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         String json = prefs.getString(KEY_DOCK_JSON, null);
+        Set<String> hiddenPkgs = ProfileHelper.getVaultHiddenPackages(this);
         boolean hasSaved = false;
         if (json != null && !json.isEmpty()) {
             try {
@@ -9915,6 +9921,10 @@ public class MainActivity extends Activity {
                     String pkg = obj.optString("pkg", null);
                     String act = obj.optString("act", null);
                     if (pkg != null && !pkg.isEmpty()) {
+                        if (hiddenPkgs.contains(pkg)) {
+                            hasSaved = true;
+                            continue;
+                        }
                         AppInfo a = findApp(pkg, act);
                         if (a == null) {
                             try {
@@ -9928,7 +9938,7 @@ public class MainActivity extends Activity {
                                 }
                             } catch (Exception ignored) {}
                         }
-                        if (a != null) {
+                        if (a != null && !a.isPrivateProfile) {
                             dockApps.set(i, a);
                             hasSaved = true;
                         }
@@ -14045,6 +14055,64 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void pruneVaultHiddenAppsFromWorkspace(Set<String> hiddenPkgs) {
+        if (!hasLoadedInitialWorkspace) return;
+        boolean pagesChanged = false;
+        for (int p = 0; p < pages.size(); p++) {
+            List<LauncherItem> list = pages.get(p);
+            if (list == null) continue;
+            for (int i = 0; i < list.size(); i++) {
+                LauncherItem item = list.get(i);
+                if (item == null) continue;
+                if (item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
+                    if (item.appInfo.isPrivateProfile
+                            || (hiddenPkgs != null && hiddenPkgs.contains(item.appInfo.packageName))) {
+                        list.set(i, null);
+                        pagesChanged = true;
+                    }
+                } else if (item.type == LauncherItem.TYPE_SHORTCUT && item.shortcutPackage != null) {
+                    if (hiddenPkgs != null && hiddenPkgs.contains(item.shortcutPackage)) {
+                        list.set(i, null);
+                        pagesChanged = true;
+                    }
+                } else if (item.type == LauncherItem.TYPE_FOLDER && item.folderInfo != null) {
+                    boolean folderDirty = false;
+                    for (int a = item.folderInfo.apps.size() - 1; a >= 0; a--) {
+                        AppInfo fApp = item.folderInfo.apps.get(a);
+                        if (fApp != null && (fApp.isPrivateProfile
+                                || (hiddenPkgs != null && hiddenPkgs.contains(fApp.packageName)))) {
+                            item.folderInfo.apps.remove(a);
+                            folderDirty = true;
+                        }
+                    }
+                    if (folderDirty) {
+                        item.folderInfo.invalidateIconCache();
+                        pagesChanged = true;
+                    }
+                }
+            }
+        }
+        if (pagesChanged) {
+            cleanupFoldersOnAllPages();
+            pruneEmptyTrailingPages();
+            savePages();
+            refreshAllPages();
+        }
+        boolean dockChanged = false;
+        for (int i = 0; i < dockApps.size(); i++) {
+            AppInfo dApp = dockApps.get(i);
+            if (dApp != null && (dApp.isPrivateProfile
+                    || (hiddenPkgs != null && hiddenPkgs.contains(dApp.packageName)))) {
+                dockApps.set(i, null);
+                dockChanged = true;
+            }
+        }
+        if (dockChanged) {
+            saveDockApps();
+            renderDock();
+        }
+    }
+
     private void rebuildDrawerProfilePartitions() {
         personalAppsList.clear();
         workAppsList.clear();
@@ -14059,6 +14127,7 @@ public class MainActivity extends Activity {
                 personalAppsList.add(a);
             }
         }
+        pruneVaultHiddenAppsFromWorkspace(hiddenPkgs);
         updateProfileTabVisibilityAndStyle();
         applyActiveDrawerTabList();
         refreshPrivateSpaceCardUi(false);
