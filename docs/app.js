@@ -14,7 +14,7 @@
   // Real on-device captures from Pixel 11 Pro XL (Android 17 / API 37) running LW Launcher v6.0
   const shots = [
     {
-      src: "assets/screenshots/home.png",
+      src: "assets/screenshots/v60_home.png",
       tag: "Home Workspace",
       category: "home",
       title: "Material You Home & At a Glance",
@@ -26,7 +26,7 @@
       ]
     },
     {
-      src: "assets/screenshots/popup.png",
+      src: "assets/screenshots/v60_popup.png",
       tag: "Long-Press Popup",
       category: "home",
       title: "Instant Glass App Menu",
@@ -38,7 +38,7 @@
       ]
     },
     {
-      src: "assets/screenshots/drawer.png",
+      src: "assets/screenshots/v60_drawer.png",
       tag: "App Drawer",
       category: "drawer",
       title: "Frame-Paced Liquid Glass Drawer",
@@ -50,7 +50,7 @@
       ]
     },
     {
-      src: "assets/screenshots/private_space.png",
+      src: "assets/screenshots/v60_private_space.png",
       tag: "Private Space",
       category: "drawer",
       title: "Bottom-of-Drawer Private Space",
@@ -60,7 +60,7 @@
       ]
     },
     {
-      src: "assets/screenshots/widgets.png",
+      src: "assets/screenshots/v60_widgets.png",
       tag: "Widget Picker",
       category: "widgets",
       title: "Featured & Browse Widget Picker",
@@ -72,7 +72,7 @@
       ]
     },
     {
-      src: "assets/screenshots/settings_other.png",
+      src: "assets/screenshots/v60_settings_other.png",
       tag: "Surface Engine",
       category: "settings",
       title: "4 Live Material Surface Themes",
@@ -84,7 +84,7 @@
       ]
     },
     {
-      src: "assets/screenshots/customize.png",
+      src: "assets/screenshots/v60_customize.png",
       tag: "Customization",
       category: "home",
       title: "Wallpapers & Quick Menu",
@@ -95,7 +95,7 @@
       ]
     },
     {
-      src: "assets/screenshots/settings.png",
+      src: "assets/screenshots/v60_settings.png",
       tag: "Home Settings",
       category: "settings",
       title: "Full-Screen Home Settings",
@@ -106,7 +106,7 @@
       ]
     },
     {
-      src: "assets/screenshots/settings_more.png",
+      src: "assets/screenshots/v60_settings_more.png",
       tag: "Updates & More",
       category: "settings",
       title: "Dock, Folders, Gestures & Auto-Updater",
@@ -117,7 +117,7 @@
       ]
     },
     {
-      src: "assets/screenshots/resize.png",
+      src: "assets/screenshots/v60_resize.png",
       tag: "Widget Resize",
       category: "widgets",
       title: "resizeMode-Aware Widget Resizing",

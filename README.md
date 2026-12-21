@@ -28,15 +28,15 @@
 
 | Home Workspace | Liquid Glass Popup Menu | Widget Picker | App Drawer |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/assets/screenshots/home.png" width="200" alt="Home Screen" /> | <img src="docs/assets/screenshots/popup.png" width="200" alt="Long-Press Popup Menu" /> | <img src="docs/assets/screenshots/widgets.png" width="200" alt="Widget Picker" /> | <img src="docs/assets/screenshots/drawer.png" width="200" alt="App Drawer" /> |
+| <img src="docs/assets/screenshots/v60_home.png" width="200" alt="Home Screen" /> | <img src="docs/assets/screenshots/v60_popup.png" width="200" alt="Long-Press Popup Menu" /> | <img src="docs/assets/screenshots/v60_widgets.png" width="200" alt="Widget Picker" /> | <img src="docs/assets/screenshots/v60_drawer.png" width="200" alt="App Drawer" /> |
 
 | Private Space Footer | Wallpaper &amp; Customize | Home Settings | Surface Themes &amp; Profiles |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/assets/screenshots/private_space.png" width="200" alt="Private Space" /> | <img src="docs/assets/screenshots/customize.png" width="200" alt="Customization Panel" /> | <img src="docs/assets/screenshots/settings.png" width="200" alt="Home Settings" /> | <img src="docs/assets/screenshots/settings_other.png" width="200" alt="Material Surface Themes" /> |
+| <img src="docs/assets/screenshots/v60_private_space.png" width="200" alt="Private Space" /> | <img src="docs/assets/screenshots/v60_customize.png" width="200" alt="Customization Panel" /> | <img src="docs/assets/screenshots/v60_settings.png" width="200" alt="Home Settings" /> | <img src="docs/assets/screenshots/v60_settings_other.png" width="200" alt="Material Surface Themes" /> |
 
 | Customization Sections | Smart Widget Resize |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/settings_more.png" width="220" alt="Home Settings Customization" /> | <img src="docs/assets/screenshots/resize.png" width="220" alt="Widget Resize Handles" /> |
+| <img src="docs/assets/screenshots/v60_settings_more.png" width="220" alt="Home Settings Customization" /> | <img src="docs/assets/screenshots/v60_resize.png" width="220" alt="Widget Resize Handles" /> |
 
 ---
 
