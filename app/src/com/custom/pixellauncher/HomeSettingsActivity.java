@@ -185,6 +185,8 @@ public class HomeSettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AppUpdater.setForegroundActivity(this);
+        AppUpdater.maybeResumePendingInstall(this);
         LauncherTheme.invalidateSystemFontCache();
         refreshPalette();
         applyRootColors();
@@ -195,7 +197,14 @@ public class HomeSettingsActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        AppUpdater.clearForegroundActivity(this);
         LiquidGlassEngine.stopGyroscopeListening(this);
+    }
+
+    @Override
+    protected void onDestroy() {
+        AppUpdater.dismissIfOwnedBy(this);
+        super.onDestroy();
     }
 
     @Override
@@ -709,7 +718,7 @@ public class HomeSettingsActivity extends Activity {
                 });
 
         addNavRow(R.drawable.ic_info, "About",
-                "LW Launcher 5.1 • Display refresh & app info", new View.OnClickListener() {
+                "LW Launcher " + AppUpdater.getInstalledVersionName(this) + " \u2022 Updates, refresh & app info", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         navigateTo(SCREEN_ABOUT);
@@ -720,7 +729,7 @@ public class HomeSettingsActivity extends Activity {
         // Extra LW Launcher Features -> Other
         addSectionTitle("Other");
 
-        addNavRow(R.drawable.ic_sparkle, "Other",
+        addNavRow(R.drawable.ic_tune, "Other",
                 "Focus profiles, surface style, widgets, backup & maintenance", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -1173,8 +1182,8 @@ public class HomeSettingsActivity extends Activity {
 
         int curScalePct = Math.round(prefs().getFloat(PREF_KEY_ICON_SCALE, 1.0f) * 100f);
         addSliderRow("Home icon size",
-                "Scale icons on desktop pages & dock (default Pixel 100%)",
-                75, 125, 5, curScalePct,
+                "Scale icons uniformly on Home pages & dock (default 100%)",
+                70, 130, 5, curScalePct,
                 new ValueFormatter() {
                     @Override
                     public String format(int val) {
@@ -1547,10 +1556,30 @@ public class HomeSettingsActivity extends Activity {
     }
 
     private void buildAboutScreen() {
-        addInfoRow("LW Launcher", "Version 5.1 (Pixel & Lawnchair Parity Build)");
-        addInfoRow("Target Platform", "Android 11 – Android 17 (API 30 – 36+)");
+        addInfoRow("LW Launcher", "Version " + AppUpdater.getInstalledVersionName(this)
+                + " (build " + AppUpdater.getInstalledVersionCode(this) + ")");
+        addInfoRow("Target Platform", "Android 11 \u2013 Android 17 (API 30 \u2013 36+)");
         addInfoRow("Display Refresh Rate", DisplayRefreshHelper.describeCurrentMode(this));
         addInfoRow("Package ID", getPackageName());
+        flushGroup();
+
+        addSectionTitle("Updates");
+        addNavRow(R.drawable.ic_arrow_down, "Check for updates",
+                AppUpdater.describeLastChecked(this), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        AppUpdater.checkNow(HomeSettingsActivity.this, true);
+                    }
+                });
+        addSwitchRow("Auto-check for updates",
+                "Automatically check GitHub Releases every 6 hours",
+                AppUpdater.isAutoCheckEnabled(this),
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                        AppUpdater.setAutoCheckEnabled(HomeSettingsActivity.this, isChecked);
+                    }
+                });
         flushGroup();
 
         addSectionTitle("Actions");

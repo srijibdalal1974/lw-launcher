@@ -25,7 +25,7 @@
         <ImageView
             android:layout_width="20dp"
             android:layout_height="20dp"
-            android:src="@drawable/ic_sparkle"
+            android:src="@drawable/ic_edit"
             android:tint="@color/icon_on_surface" />
 
         <TextView

@@ -33,6 +33,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -81,7 +83,7 @@ public final class LiquidGlassEngine {
             + "    half luma = dot(c, half3(0.299, 0.587, 0.114));\n"
             + "    return clamp(mix(half3(luma), c, half(amount)), half3(0.0), half3(1.0));\n"
             + "}\n"
-            + "half3 unpremul(half4 p) {\n"
+            + "half3 lwUnpremul(half4 p) {\n"
             + "    return (p.a > half(0.004)) ? (p.rgb / p.a) : half3(0.0);\n"
             + "}\n"
             + "half4 main(float2 fragCoord) {\n"
@@ -101,69 +103,77 @@ public final class LiquidGlassEngine {
             + "    float dy = sdRoundBox(p + float2(0.0, eps), halfSz, effTr, effBr)\n"
             + "             - sdRoundBox(p - float2(0.0, eps), halfSz, effTr, effBr);\n"
             + "    float2 n = normalize(float2(dx, dy) + float2(1e-4, 1e-4));\n"
-            + "    float meniscusSpan = max(4.0, min(uLens.x + mergeBoost * 5.0, min(halfSz.x, halfSz.y) * 0.88));\n"
+            + "    float meniscusSpan = max(6.0, min(uLens.x + mergeBoost * 6.0, min(halfSz.x, halfSz.y) * 0.94));\n"
             + "    float depth = clamp(-d / meniscusSpan, 0.0, 1.0);\n"
-            + "    float meniscus = pow(1.0 - depth, 1.75);\n"
-            + "    float bend = (uLens.y + mergeBoost * 4.0) * meniscus;\n"
-            + "    float disp = uLens.z * meniscus;\n"
-            + "    float centerZoom = 1.0 - 0.022 * (1.0 - meniscus * 0.72);\n"
-            + "    float2 domeCoord = mix(halfSz + p * centerZoom, fragCoord, meniscus * 0.65);\n"
+            + "    float meniscus = pow(1.0 - depth, 1.55);\n"
+            + "    float outerEdge = pow(1.0 - depth, 2.65);\n"
+            + "    float bend = (uLens.y + mergeBoost * 5.0) * meniscus;\n"
+            + "    float disp = uLens.z * outerEdge;\n"
+            + "    float domeZoom = 1.0 - 0.068 * (1.0 - meniscus * 0.62);\n"
+            + "    float2 domeCoord = mix(halfSz + p * domeZoom, fragCoord, meniscus * 0.58);\n"
             + "    float2 primaryUv = domeCoord - n * bend;\n"
-            + "    float blurR = max(0.5, uLens.w * (1.0 - 0.42 * meniscus));\n"
-            + "    float r1 = blurR * 0.42;\n"
-            + "    float r2 = blurR;\n"
+            + "    float blurR = max(0.5, uLens.w * (1.0 - 0.52 * meniscus));\n"
+            + "    float r1 = blurR * 0.44;\n"
+            + "    float r2 = blurR * 0.95;\n"
             + "    float d1 = r1 * 0.7071;\n"
             + "    float d2 = r2 * 0.7071;\n"
-            + "    half3 glassRgb = unpremul(uBackdrop.eval(primaryUv)) * half(0.14);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(d1, d1))) * half(0.105);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(-d1, d1))) * half(0.105);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(d1, -d1))) * half(0.105);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(-d1, -d1))) * half(0.105);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(r2, 0.0))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv - float2(r2, 0.0))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(0.0, r2))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv - float2(0.0, r2))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(d2, d2))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(-d2, d2))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(d2, -d2))) * half(0.055);\n"
-            + "    glassRgb += unpremul(uBackdrop.eval(primaryUv + float2(-d2, -d2))) * half(0.055);\n"
-            + "    if (disp > 0.15) {\n"
-            + "        half rCh = unpremul(uBackdrop.eval(primaryUv - n * disp)).r;\n"
-            + "        half bCh = unpremul(uBackdrop.eval(primaryUv + n * disp)).b;\n"
-            + "        float cMix = clamp(meniscus * 0.68, 0.0, 0.68);\n"
+            + "    half3 glassRgb = lwUnpremul(uBackdrop.eval(primaryUv)) * half(0.14);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(d1, d1))) * half(0.105);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(-d1, d1))) * half(0.105);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(d1, -d1))) * half(0.105);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(-d1, -d1))) * half(0.105);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(r2, 0.0))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv - float2(r2, 0.0))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(0.0, r2))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv - float2(0.0, r2))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(d2, d2))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(-d2, d2))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(d2, -d2))) * half(0.055);\n"
+            + "    glassRgb += lwUnpremul(uBackdrop.eval(primaryUv + float2(-d2, -d2))) * half(0.055);\n"
+            + "    if (disp > 0.12) {\n"
+            + "        half rCh = lwUnpremul(uBackdrop.eval(primaryUv - n * disp)).r;\n"
+            + "        half gCh = lwUnpremul(uBackdrop.eval(primaryUv - n * (disp * 0.18))).g;\n"
+            + "        half bCh = lwUnpremul(uBackdrop.eval(primaryUv + n * disp)).b;\n"
+            + "        float cMix = clamp(outerEdge * 0.88, 0.0, 0.88);\n"
             + "        glassRgb.r = mix(glassRgb.r, rCh, half(cMix));\n"
+            + "        glassRgb.g = mix(glassRgb.g, gCh, half(cMix * 0.45));\n"
             + "        glassRgb.b = mix(glassRgb.b, bCh, half(cMix));\n"
             + "    }\n"
-            + "    float mirrorW = uOptics.w * pow(meniscus, 1.55);\n"
+            + "    float mirrorW = uOptics.w * pow(meniscus, 1.35);\n"
             + "    if (mirrorW > 0.01) {\n"
-            + "        float2 mirrorUv = fragCoord + n * (bend * 1.15);\n"
-            + "        half3 mirrorSample = unpremul(uBackdrop.eval(mirrorUv));\n"
+            + "        float2 mirrorUv = fragCoord + n * (bend * 1.25);\n"
+            + "        half3 mirrorSample = lwUnpremul(uBackdrop.eval(mirrorUv));\n"
             + "        glassRgb = mix(glassRgb, mirrorSample, half(mirrorW));\n"
             + "    }\n"
             + "    glassRgb = boostVibrancy(glassRgb, uOptics.y);\n"
+            + "    glassRgb = clamp((glassRgb - half3(0.5)) * half(1.045) + half3(0.5), half3(0.0), half3(1.0));\n"
             + "    float flip = clamp(uOptics.x, 0.0, 1.0);\n"
-            + "    half3 glazeDark = mix(half3(0.06, 0.09, 0.14), half3(uAccent.rgb * 0.28), half(0.18));\n"
-            + "    half3 glazeBright = mix(half3(0.92, 0.95, 0.98), half3(uAccent.rgb), half(0.12));\n"
+            + "    half3 glazeDark = mix(half3(0.05, 0.08, 0.13), half3(uAccent.rgb * 0.24), half(0.16));\n"
+            + "    half3 glazeBright = mix(half3(0.95, 0.97, 1.0), half3(uAccent.rgb), half(0.10));\n"
             + "    half3 glaze = mix(glazeDark, glazeBright, half(flip));\n"
-            + "    float interiorTintAlpha = uOptics.z + (1.0 - flip) * 0.03;\n"
-            + "    interiorTintAlpha *= (1.0 - 0.30 * meniscus);\n"
-            + "    glassRgb = mix(glassRgb, glaze, half(clamp(interiorTintAlpha, 0.08, 0.22)));\n"
+            + "    float interiorTintAlpha = uOptics.z + (1.0 - flip) * 0.02;\n"
+            + "    interiorTintAlpha *= (1.0 - 0.38 * meniscus);\n"
+            + "    glassRgb = mix(glassRgb, glaze, half(clamp(interiorTintAlpha, 0.05, 0.42)));\n"
             + "    float2 lDir = normalize(uLightRim.xy + float2(1e-4, 1e-4));\n"
             + "    float lDot = clamp(dot(n, lDir), 0.0, 1.0);\n"
             + "    float cDot = clamp(dot(n, -lDir), 0.0, 1.0);\n"
-            + "    float directional = pow(lDot, 2.2) + 0.34 * pow(cDot, 2.5);\n"
-            + "    float razorBand = smoothstep(uLightRim.z, 0.0, -d);\n"
-            + "    float outerGlowBand = smoothstep(meniscusSpan * 0.42, 0.0, -d) * meniscus;\n"
+            + "    float topCaustic = clamp(dot(float2(0.0, -1.0), normalize(p + float2(1e-4, 1e-4))), 0.0, 1.0);\n"
+            + "    float directional = pow(lDot, 1.9) + 0.52 * pow(cDot, 2.2);\n"
+            + "    float razorBand = 1.0 - smoothstep(0.0, uLightRim.z, -d);\n"
+            + "    float innerThicknessBand = (1.0 - smoothstep(uLightRim.z * 0.7, uLightRim.z * 3.8, -d)) * smoothstep(0.0, uLightRim.z * 1.1, -d);\n"
+            + "    float outerGlowBand = (1.0 - smoothstep(0.0, meniscusSpan * 0.52, -d)) * meniscus;\n"
             + "    float touchDist = length(fragCoord - uTouch.xy);\n"
-            + "    float touchRadius = max(48.0, min(halfSz.x, halfSz.y) * 1.35);\n"
+            + "    float touchRadius = max(52.0, min(halfSz.x, halfSz.y) * 1.35);\n"
             + "    float touchField = exp(-(touchDist * touchDist) / (touchRadius * touchRadius)) * clamp(uTouch.z, 0.0, 1.0);\n"
-            + "    float specStrength = uLightRim.w * (0.08 + 0.72 * directional + 0.36 * touchField + 0.34 * mergeBoost);\n"
-            + "    half3 specCol = mix(half3(0.95, 0.97, 1.0), half3(0.28, 0.35, 0.45), half(flip * 0.20));\n"
-            + "    glassRgb = mix(glassRgb, specCol, half(clamp(razorBand * specStrength, 0.0, 0.52)));\n"
+            + "    float innerShadow = innerThicknessBand * (0.09 + 0.10 * cDot) * (1.0 - 0.45 * lDot);\n"
+            + "    glassRgb *= half(1.0 - clamp(innerShadow, 0.0, 0.18));\n"
+            + "    float specStrength = uLightRim.w * (0.14 + 0.88 * directional + 0.42 * touchField + 0.36 * mergeBoost);\n"
+            + "    half3 specCol = mix(half3(1.0, 1.0, 1.0), half3(0.32, 0.40, 0.52), half(flip * 0.14));\n"
+            + "    glassRgb = mix(glassRgb, specCol, half(clamp(razorBand * specStrength, 0.0, 0.78)));\n"
             + "    half3 headroom = half3(1.0) - glassRgb;\n"
-            + "    glassRgb += headroom * half(outerGlowBand * (directional * 0.16 + touchField * 0.14 + mergeBoost * 0.12));\n"
-            + "    glassRgb += headroom * half(touchField * 0.16);\n"
-            + "    float outAlpha = edgeAlpha * mix(clamp(uAccent.w + 0.14 * meniscus, 0.45, 1.0), 1.0, smoothstep(meniscusSpan * 0.42, 0.0, -d));\n"
+            + "    glassRgb += headroom * half(outerGlowBand * (directional * 0.24 + topCaustic * 0.08 + touchField * 0.16 + mergeBoost * 0.14));\n"
+            + "    glassRgb += headroom * half(touchField * 0.18);\n"
+            + "    float outAlpha = edgeAlpha * mix(clamp(uAccent.w + 0.16 * meniscus, 0.50, 1.0), 1.0, 1.0 - smoothstep(0.0, meniscusSpan * 0.48, -d));\n"
             + "    return half4(glassRgb * half(outAlpha), half(outAlpha));\n"
             + "}\n";
 
@@ -225,7 +235,8 @@ public final class LiquidGlassEngine {
                 mSetInputShader = clsRuntimeShader.getMethod("setInputShader", String.class, Shader.class);
                 Object test = ctorRuntimeShader.newInstance(LIQUID_GLASS_AGSL);
                 agslSupported = (test instanceof Shader);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                android.util.Log.e("LGLens", "AGSL init failed", t);
                 agslSupported = false;
             }
             return agslSupported;
@@ -388,7 +399,7 @@ public final class LiquidGlassEngine {
         if (isIos) {
             if (cachedSatFilterIos == null) {
                 ColorMatrix cm = new ColorMatrix();
-                cm.setSaturation(1.18f);
+                cm.setSaturation(1.34f);
                 cachedSatFilterIos = new ColorMatrixColorFilter(cm);
             }
             return cachedSatFilterIos;
@@ -723,7 +734,8 @@ public final class LiquidGlassEngine {
 
     /**
      * Captures only the narrow strip directly behind a floating pill (like Drawer Search or Widget Mode pill)
-     * as apps/widgets scroll underneath it, returning both the blurred strip Bitmap and mean luminance.
+     * as apps/widgets scroll underneath it, synced 1:1 to display VSYNC via OnPreDrawListener and drawing
+     * only the child views that actually overlap the pill's vertical/horizontal bounds.
      */
     public static final class LiveRegionBackdrop {
         private final WeakReference<View> overlayViewRef;
@@ -735,12 +747,25 @@ public final class LiquidGlassEngine {
         private Bitmap stripBmp;
         private Canvas stripCanvas;
         private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Matrix wpMatrix = new Matrix();
         private boolean isCapturing = false;
-        private long lastCaptureMs = 0L;
+        private boolean dirty = true;
+        private boolean preDrawAttached = false;
+        private long lastLumCheckMs = 0L;
         private float smoothedLum = -1f;
         private Boolean lastIsLight = null;
         private final int[] pillLoc = new int[2];
         private final int[] underLoc = new int[2];
+        private final ViewTreeObserver.OnPreDrawListener preDrawListener = new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (dirty) {
+                    dirty = false;
+                    captureInternal(false);
+                }
+                return true;
+            }
+        };
 
         public LiveRegionBackdrop(
                 View overlayPill,
@@ -753,6 +778,33 @@ public final class LiquidGlassEngine {
             this.secondaryBackdropRef = new WeakReference<>(secondaryBackdrop);
             this.baseWashArgb = baseWashArgb;
             this.polarityListener = polarityListener;
+            attachPreDrawListener(overlayPill);
+        }
+
+        private void attachPreDrawListener(final View pill) {
+            if (pill == null || preDrawAttached) return;
+            try {
+                ViewTreeObserver vto = pill.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.addOnPreDrawListener(preDrawListener);
+                    preDrawAttached = true;
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        public void detach() {
+            if (!preDrawAttached) return;
+            preDrawAttached = false;
+            dirty = false;
+            View pill = overlayViewRef.get();
+            if (pill != null) {
+                try {
+                    ViewTreeObserver vto = pill.getViewTreeObserver();
+                    if (vto != null && vto.isAlive()) {
+                        vto.removeOnPreDrawListener(preDrawListener);
+                    }
+                } catch (Throwable ignored) {}
+            }
         }
 
         public Bitmap getStripBitmap() {
@@ -763,7 +815,29 @@ public final class LiquidGlassEngine {
             return smoothedLum < 0f ? 0.38f : smoothedLum;
         }
 
+        /**
+         * Marks the glass backdrop dirty so it refreshes synchronously on the very next
+         * VSYNC frame right before the pill draws (zero dropped frames, exact 60/90/120Hz pacing).
+         */
+        public void markDirty() {
+            dirty = true;
+            View pill = overlayViewRef.get();
+            if (pill != null) {
+                attachPreDrawListener(pill);
+                pill.invalidate();
+            }
+        }
+
         public void requestCaptureNow(boolean force) {
+            if (force) {
+                dirty = false;
+                captureInternal(true);
+            } else {
+                markDirty();
+            }
+        }
+
+        private void captureInternal(boolean forceLuminance) {
             if (isCapturing) return;
             View pill = overlayViewRef.get();
             View under = underlyingContainerRef.get();
@@ -771,17 +845,11 @@ public final class LiquidGlassEngine {
             if (pill.getWidth() <= 4 || pill.getHeight() <= 4) return;
             if (under.getVisibility() != View.VISIBLE || under.getWidth() <= 0 || under.getHeight() <= 0) return;
 
-            long now = SystemClock.uptimeMillis();
-            if (!force && (now - lastCaptureMs) < 16L) {
-                return;
-            }
-            lastCaptureMs = now;
             isCapturing = true;
             try {
-                // High-resolution crisp capture (0.85x) so scrolling Drawer icons render sharply inside refracting lenses
-                float scale = 0.85f;
-                int tw = Math.max(128, Math.min(680, Math.round(pill.getWidth() * scale)));
-                int th = Math.max(48, Math.min(192, Math.round(pill.getHeight() * scale)));
+                float scale = 0.50f;
+                int tw = Math.max(96, Math.min(420, Math.round(pill.getWidth() * scale)));
+                int th = Math.max(36, Math.min(120, Math.round(pill.getHeight() * scale)));
                 if (stripBmp == null || stripBmp.isRecycled() || stripBmp.getWidth() != tw || stripBmp.getHeight() != th) {
                     if (stripBmp != null && !stripBmp.isRecycled()) {
                         stripBmp.recycle();
@@ -803,13 +871,13 @@ public final class LiquidGlassEngine {
                 Bitmap wp = getSoftWallpaperBitmap(ctx);
                 if (wp != null && !wp.isRecycled()) {
                     float wScale = Math.max(sw / (float) wp.getWidth(), sh / (float) wp.getHeight());
-                    Matrix wm = new Matrix();
-                    wm.setScale(wScale * (tw / effW), wScale * (th / effH));
+                    wpMatrix.reset();
+                    wpMatrix.setScale(wScale * (tw / effW), wScale * (th / effH));
                     float wpOffsetX = (sw - wp.getWidth() * wScale) * 0.5f - pillLoc[0];
                     float wpOffsetY = (sh - wp.getHeight() * wScale) * 0.5f - pillLoc[1];
-                    wm.postTranslate(wpOffsetX * (tw / effW), wpOffsetY * (th / effH));
+                    wpMatrix.postTranslate(wpOffsetX * (tw / effW), wpOffsetY * (th / effH));
                     stripCanvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-                    stripCanvas.drawBitmap(wp, wm, bmpPaint);
+                    stripCanvas.drawBitmap(wp, wpMatrix, bmpPaint);
                 } else {
                     stripCanvas.drawColor(LauncherTheme.isNightMode(ctx) ? 0xFF0E1726 : 0xFFEAF2FA);
                 }
@@ -819,45 +887,117 @@ public final class LiquidGlassEngine {
                     stripCanvas.drawColor(baseWashArgb);
                 }
 
-                // 3. Draw underlying container aligned beneath scaled pill bounds
-                int save = stripCanvas.save();
+                // 3. Draw ONLY the child views overlapping the pill band (10x faster than full ListView/ScrollView draw)
                 float sx = tw / effW;
                 float sy = th / effH;
+                float marginPx = 18f * ctx.getResources().getDisplayMetrics().density;
+                float relMinX = -marginPx;
+                float relMaxX = effW + marginPx;
+                float relMinY = -marginPx;
+                float relMaxY = effH + marginPx;
+
+                int save = stripCanvas.save();
+                stripCanvas.clipRect(0, 0, tw, th);
                 stripCanvas.scale(sx, sy);
-                stripCanvas.translate(underLoc[0] - pillLoc[0], underLoc[1] - pillLoc[1]);
-                under.draw(stripCanvas);
+                float baseOffsetX = underLoc[0] - pillLoc[0];
+                float baseOffsetY = underLoc[1] - pillLoc[1];
+                drawOverlappingViewTree(stripCanvas, under, baseOffsetX, baseOffsetY, relMinX, relMinY, relMaxX, relMaxY);
                 stripCanvas.restoreToCount(save);
 
                 View sec = secondaryBackdropRef.get();
                 if (sec != null && sec != under && sec.getVisibility() == View.VISIBLE) {
                     sec.getLocationOnScreen(underLoc);
                     int save2 = stripCanvas.save();
+                    stripCanvas.clipRect(0, 0, tw, th);
                     stripCanvas.scale(sx, sy);
-                    stripCanvas.translate(underLoc[0] - pillLoc[0], underLoc[1] - pillLoc[1]);
-                    sec.draw(stripCanvas);
+                    drawOverlappingViewTree(stripCanvas, sec, underLoc[0] - pillLoc[0], underLoc[1] - pillLoc[1],
+                            relMinX, relMinY, relMaxX, relMaxY);
                     stripCanvas.restoreToCount(save2);
                 }
 
-                float rawLum = sampleBitmapMeanLuminance(stripBmp);
-                if (smoothedLum < 0f) {
-                    smoothedLum = rawLum;
-                } else {
-                    smoothedLum = smoothedLum * 0.65f + rawLum * 0.35f;
-                }
-                if (polarityListener != null) {
-                    boolean nextIsLight = (lastIsLight == null)
-                            ? (smoothedLum > 0.54f)
-                            : (lastIsLight ? smoothedLum > 0.46f : smoothedLum > 0.58f);
-                    if (lastIsLight == null || lastIsLight != nextIsLight) {
-                        lastIsLight = nextIsLight;
-                        polarityListener.onPolarityChanged(nextIsLight, smoothedLum);
+                long now = SystemClock.uptimeMillis();
+                if (forceLuminance || smoothedLum < 0f || (now - lastLumCheckMs) >= 120L) {
+                    lastLumCheckMs = now;
+                    float rawLum = sampleBitmapMeanLuminance(stripBmp);
+                    if (smoothedLum < 0f) {
+                        smoothedLum = rawLum;
+                    } else {
+                        smoothedLum = smoothedLum * 0.65f + rawLum * 0.35f;
+                    }
+                    if (polarityListener != null) {
+                        boolean nextIsLight = (lastIsLight == null)
+                                ? (smoothedLum > 0.54f)
+                                : (lastIsLight ? smoothedLum > 0.46f : smoothedLum > 0.58f);
+                        if (lastIsLight == null || lastIsLight != nextIsLight) {
+                            lastIsLight = nextIsLight;
+                            polarityListener.onPolarityChanged(nextIsLight, smoothedLum);
+                        }
                     }
                 }
-                pill.invalidate();
             } catch (Throwable ignored) {
             } finally {
                 isCapturing = false;
             }
+        }
+
+        private static void drawOverlappingViewTree(
+                Canvas canvas,
+                View view,
+                float offsetX,
+                float offsetY,
+                float minX,
+                float minY,
+                float maxX,
+                float maxY) {
+            if (view == null || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return;
+            float left = offsetX;
+            float top = offsetY;
+            float right = offsetX + view.getWidth();
+            float bottom = offsetY + view.getHeight();
+            if (right < minX || left > maxX || bottom < minY || top > maxY) {
+                return;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) view;
+                Drawable bg = vg.getBackground();
+                if (bg != null) {
+                    int sBg = canvas.save();
+                    canvas.translate(offsetX, offsetY);
+                    bg.draw(canvas);
+                    canvas.restoreToCount(sBg);
+                }
+                int sx = vg.getScrollX();
+                int sy = vg.getScrollY();
+                int count = vg.getChildCount();
+                for (int i = 0; i < count; i++) {
+                    View child = vg.getChildAt(i);
+                    if (child == null || child.getVisibility() != View.VISIBLE) continue;
+                    float cx = offsetX + child.getLeft() - sx + child.getTranslationX();
+                    float cy = offsetY + child.getTop() - sy + child.getTranslationY();
+                    float cRight = cx + child.getWidth();
+                    float cBottom = cy + child.getHeight();
+                    if (cRight < minX || cx > maxX || cBottom < minY || cy > maxY) {
+                        continue;
+                    }
+                    // For row-level containers (ListView/ScrollView children), descend to cull further;
+                    // draw individual leaf cells directly so transforms/clipping stay exact.
+                    if (child instanceof ViewGroup && (vg instanceof android.widget.AbsListView
+                            || vg instanceof android.widget.ScrollView
+                            || (vg instanceof android.widget.LinearLayout && ((android.widget.LinearLayout) vg).getOrientation() == android.widget.LinearLayout.VERTICAL))) {
+                        drawOverlappingViewTree(canvas, child, cx, cy, minX, minY, maxX, maxY);
+                    } else {
+                        int sChild = canvas.save();
+                        canvas.translate(cx, cy);
+                        child.draw(canvas);
+                        canvas.restoreToCount(sChild);
+                    }
+                }
+                return;
+            }
+            int sLeaf = canvas.save();
+            canvas.translate(offsetX, offsetY);
+            view.draw(canvas);
+            canvas.restoreToCount(sLeaf);
         }
     }
 
@@ -1125,48 +1265,48 @@ public final class LiquidGlassEngine {
                 float centerOpacity;
 
                 if (role == ROLE_HOME_PILL || role == ROLE_SCROLL_PILL) {
-                    meniscusDp = (role == ROLE_SCROLL_PILL) ? 12.5f : 11.5f;
-                    bendDp = (role == ROLE_SCROLL_PILL) ? 10.5f : 9.5f;
-                    dispDp = (role == ROLE_SCROLL_PILL) ? 1.50f : 1.35f;
-                    frostBlurDp = ((role == ROLE_SCROLL_PILL) ? 8.8f : 12.0f) * blurMult;
-                    vibrancy = (role == ROLE_SCROLL_PILL) ? 1.15f : 1.16f;
-                    tintAlpha = (role == ROLE_SCROLL_PILL) ? 0.12f : 0.12f;
-                    mirrorMix = (role == ROLE_SCROLL_PILL) ? 0.22f : 0.24f;
-                    rimDp = 0.85f;
-                    specAlpha = 0.46f;
+                    meniscusDp = (role == ROLE_SCROLL_PILL) ? 16.5f : 15.5f;
+                    bendDp = (role == ROLE_SCROLL_PILL) ? 17.5f : 16.0f;
+                    dispDp = (role == ROLE_SCROLL_PILL) ? 2.50f : 2.30f;
+                    frostBlurDp = ((role == ROLE_SCROLL_PILL) ? 3.2f : 4.2f) * blurMult;
+                    vibrancy = (role == ROLE_SCROLL_PILL) ? 1.38f : 1.40f;
+                    tintAlpha = 0.08f;
+                    mirrorMix = (role == ROLE_SCROLL_PILL) ? 0.28f : 0.30f;
+                    rimDp = 1.25f;
+                    specAlpha = 0.72f;
                     centerOpacity = 1.0f;
                 } else if (role == ROLE_POPUP_CARD) {
-                    meniscusDp = 14.0f;
-                    bendDp = 11.5f;
-                    dispDp = 1.25f;
-                    frostBlurDp = 15.0f * blurMult;
-                    vibrancy = 1.16f;
-                    tintAlpha = 0.14f;
-                    mirrorMix = 0.20f;
-                    rimDp = 0.85f;
-                    specAlpha = 0.48f;
+                    meniscusDp = 16.5f;
+                    bendDp = 15.0f;
+                    dispDp = 2.25f;
+                    frostBlurDp = 7.5f * blurMult;
+                    vibrancy = 1.32f;
+                    tintAlpha = 0.24f;
+                    mirrorMix = 0.24f;
+                    rimDp = 1.25f;
+                    specAlpha = 0.72f;
                     centerOpacity = (overrideSnapshot != null && !overrideSnapshot.isRecycled()) ? 1.0f : (overrideAlpha * 0.94f);
                 } else if (role == ROLE_DRAWER_SHEET) {
-                    meniscusDp = 13.0f;
-                    bendDp = 9.5f;
-                    dispDp = 1.10f;
-                    frostBlurDp = 15.0f * blurMult;
-                    vibrancy = 1.15f;
-                    tintAlpha = 0.14f;
-                    mirrorMix = 0.18f;
-                    rimDp = 0.80f;
-                    specAlpha = 0.42f;
-                    centerOpacity = 0.92f;
-                } else {
-                    meniscusDp = 11.0f;
-                    bendDp = 9.0f;
-                    dispDp = 1.15f;
-                    frostBlurDp = 12.0f * blurMult;
-                    vibrancy = 1.15f;
+                    meniscusDp = 17.0f;
+                    bendDp = 14.5f;
+                    dispDp = 2.00f;
+                    frostBlurDp = 8.0f * blurMult;
+                    vibrancy = 1.32f;
                     tintAlpha = 0.20f;
-                    mirrorMix = 0.16f;
-                    rimDp = 0.80f;
-                    specAlpha = 0.42f;
+                    mirrorMix = 0.22f;
+                    rimDp = 1.15f;
+                    specAlpha = 0.64f;
+                    centerOpacity = 0.94f;
+                } else {
+                    meniscusDp = 15.0f;
+                    bendDp = 14.5f;
+                    dispDp = 2.10f;
+                    frostBlurDp = 4.8f * blurMult;
+                    vibrancy = 1.34f;
+                    tintAlpha = 0.12f;
+                    mirrorMix = 0.24f;
+                    rimDp = 1.15f;
+                    specAlpha = 0.64f;
                     centerOpacity = 1.0f;
                 }
 
@@ -1205,7 +1345,8 @@ public final class LiquidGlassEngine {
                 // Layer 3: Micro-frost crystal grain (~2.5% OVERLAY) + soft ambient depth halo (AGSL owns specular rim)
                 drawNoiseAndSpecularOverlay(canvas, density, flip01, false);
                 return true;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                android.util.Log.e("LGLens", "drawWithAgsl failed role=" + role, t);
                 return false;
             }
         }
@@ -1270,15 +1411,16 @@ public final class LiquidGlassEngine {
                 return;
             }
 
-            // Layer 4: Fallback 0.85dp diagonal specular rim when AGSL shader isn't driving it
+            // Layer 4: Fallback 1.15dp dual-stop diagonal specular rim + inner thickness bevel when AGSL shader isn't driving it
+            float swFallback = Math.max(1f, (1.15f + mergeTension01 * 0.55f) * density);
             float cx = rectF.centerX();
             float cy = rectF.centerY();
             float hx = rectF.width() * 0.55f * -globalLightDx;
             float hy = rectF.height() * 0.55f * -globalLightDy;
-            int peakAlpha = Math.round(Math.min(255f, (0x62 + mergeTension01 * 0x42 + touchGlow01 * 0x2A)) * (masterAlpha / 255f));
-            int midAlpha = Math.round(0x10 * (masterAlpha / 255f));
-            int tailAlpha = Math.round((0x30 + mergeTension01 * 0x20) * (masterAlpha / 255f));
-            rimPaint.setStrokeWidth(sw);
+            int peakAlpha = Math.round(Math.min(255f, (0x92 + mergeTension01 * 0x48 + touchGlow01 * 0x2E)) * (masterAlpha / 255f));
+            int midAlpha = Math.round(0x14 * (masterAlpha / 255f));
+            int tailAlpha = Math.round((0x56 + mergeTension01 * 0x28) * (masterAlpha / 255f));
+            rimPaint.setStrokeWidth(swFallback);
             rimPaint.setShader(new LinearGradient(
                     cx - hx, cy - hy, cx + hx, cy + hy,
                     new int[]{
@@ -1286,7 +1428,7 @@ public final class LiquidGlassEngine {
                             Color.argb(midAlpha, 255, 255, 255),
                             Color.argb(tailAlpha, 255, 255, 255)
                     },
-                    new float[]{0f, 0.48f, 1f},
+                    new float[]{0f, 0.46f, 1f},
                     Shader.TileMode.CLAMP));
             rimPaint.setAlpha(masterAlpha);
             canvas.drawPath(strokePath, rimPaint);

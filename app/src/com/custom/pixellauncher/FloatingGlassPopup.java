@@ -244,6 +244,13 @@ public class FloatingGlassPopup {
         handleInternalDismiss();
     }
 
+    public void dismissImmediate() {
+        clearWindowBlurImmediately();
+        isShrinkingDismiss = false;
+        realDismissPending = true;
+        superDismiss();
+    }
+
     protected void superDismiss() {
         try {
             UiMotion.clearFloatingDialogBlurListener(dialog.getWindow());

@@ -45,7 +45,7 @@ def get_sha256(filepath):
 
 def main():
     print("=" * 60)
-    print("  LW Launcher v6 (Beta Pre-release) - Build Pipeline")
+    print("  LW Launcher v6.0 - Build Pipeline")
     print("  Outputting Signed .AAB & Signed .APK")
     print("=" * 60)
 
@@ -185,29 +185,29 @@ def main():
     )
 
     # Produce versioned assets
-    aab_v6_path = os.path.join(release_dir, "LW_Launcher_v6.aab")
-    apk_v6_path = os.path.join(release_dir, "LW_Launcher_v6.apk")
-    shutil.copy2(aab_path, aab_v6_path)
-    shutil.copy2(apk_path, apk_v6_path)
+    aab_v60_path = os.path.join(release_dir, "LW_Launcher_v6.0.aab")
+    apk_v60_path = os.path.join(release_dir, "LW_Launcher_v6.0.apk")
+    shutil.copy2(aab_path, aab_v60_path)
+    shutil.copy2(apk_path, apk_v60_path)
 
     # Deliver directly to Downloads root and Downloads release subfolders
     downloads_root = r"C:\Users\sriji\Downloads"
     os.makedirs(downloads_root, exist_ok=True)
-    shutil.copy2(aab_v6_path, os.path.join(downloads_root, "LW_Launcher_v6.aab"))
-    shutil.copy2(apk_v6_path, os.path.join(downloads_root, "LW_Launcher_v6.apk"))
-    print(f"[OK] Delivered v6 beta release files directly to {downloads_root}")
+    shutil.copy2(aab_v60_path, os.path.join(downloads_root, "LW_Launcher_v6.0.aab"))
+    shutil.copy2(apk_v60_path, os.path.join(downloads_root, "LW_Launcher_v6.0.apk"))
+    print(f"[OK] Delivered v6.0 release files directly to {downloads_root}")
 
     download_dirs = [
         r"C:\Users\sriji\Downloads\LW_Launcher",
-        r"C:\Users\sriji\Downloads\lw launcher v6",
+        r"C:\Users\sriji\Downloads\lw launcher v6.0",
     ]
     for d in download_dirs:
         os.makedirs(d, exist_ok=True)
         shutil.copy2(aab_path, os.path.join(d, "LW_Launcher.aab"))
         shutil.copy2(apk_path, os.path.join(d, "LW_Launcher.apk"))
-        shutil.copy2(aab_v6_path, os.path.join(d, "LW_Launcher_v6.aab"))
-        shutil.copy2(apk_v6_path, os.path.join(d, "LW_Launcher_v6.apk"))
-        print(f"[OK] Delivered v6 beta release assets to {d}")
+        shutil.copy2(aab_v60_path, os.path.join(d, "LW_Launcher_v6.0.aab"))
+        shutil.copy2(apk_v60_path, os.path.join(d, "LW_Launcher_v6.0.apk"))
+        print(f"[OK] Delivered v6.0 release assets to {d}")
 
     # Summary
     aab_size = os.path.getsize(aab_path)

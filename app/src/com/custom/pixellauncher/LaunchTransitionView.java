@@ -32,18 +32,17 @@ import android.view.animation.PathInterpolator;
  */
 public class LaunchTransitionView extends View {
 
-    private static final long COLD_EXPAND_DURATION_MS = 430L;
-    private static final long WARM_EXPAND_DURATION_MS = 400L;
-    // Trigger launch at ~160ms (~78% card) so OS onTransitionReady arrives (~195ms) right as the card glides smoothly into ~92% centered bounds.
-    private static final float COLD_LAUNCH_TRIGGER_FRACTION = 0.42f;
-    private static final float WARM_LAUNCH_TRIGGER_FRACTION = 0.40f;
+    private static final long COLD_EXPAND_DURATION_MS = 340L;
+    private static final long WARM_EXPAND_DURATION_MS = 300L;
+    // Start the target Activity immediately so OS wakeup runs in parallel with our morph (no cut/restart).
+    private static final float COLD_LAUNCH_TRIGGER_FRACTION = 0.04f;
+    private static final float WARM_LAUNCH_TRIGGER_FRACTION = 0.04f;
 
-    private static final Interpolator PIXEL_SIZE_X_INTERP = createPixelContainerInterpolator(false);
-    private static final Interpolator PIXEL_SIZE_Y_INTERP = createPixelContainerInterpolator(true);
-    // Glide center early enough so card is near screen-center (~95%) when the centered OS app window begins its 93%->100% zoom.
-    private static final Interpolator PIXEL_CENTER_INTERP = new PathInterpolator(0.10f, 0.68f, 0.16f, 1.0f);
-    private static final Interpolator PIXEL_FG_SCALE_INTERP = new PathInterpolator(0.12f, 0.72f, 0.22f, 1.0f);
-    private static final Interpolator PIXEL_BG_ZOOM_INTERP = new PathInterpolator(0.08f, 0.76f, 0.16f, 1.0f);
+    private static final Interpolator PIXEL_SIZE_X_INTERP = new PathInterpolator(0.14f, 0.26f, 0.18f, 1.0f);
+    private static final Interpolator PIXEL_SIZE_Y_INTERP = new PathInterpolator(0.14f, 0.20f, 0.18f, 1.0f);
+    private static final Interpolator PIXEL_CENTER_INTERP = new PathInterpolator(0.12f, 0.34f, 0.18f, 1.0f);
+    private static final Interpolator PIXEL_FG_SCALE_INTERP = new PathInterpolator(0.12f, 0.36f, 0.20f, 1.0f);
+    private static final Interpolator PIXEL_BG_ZOOM_INTERP = new PathInterpolator(0.10f, 0.42f, 0.18f, 1.0f);
 
     private static Interpolator createPixelContainerInterpolator(boolean portraitLag) {
         Path p = new Path();
@@ -69,6 +68,7 @@ public class LaunchTransitionView extends View {
     private final RectF cardRect = new RectF();
     private final RectF shadowRect = new RectF();
     private final RectF iconDstRect = new RectF();
+    private final Path roundEmblemPath = new Path();
     private final Rect startBounds = new Rect();
     private final int[] selfLoc = new int[2];
 
@@ -167,19 +167,11 @@ public class LaunchTransitionView extends View {
         );
 
         boolean isNight = LauncherTheme.isNightMode(getContext());
-        int sampledBg = (activeLayers != null) ? activeLayers.bgColor : precomputedAccentColor;
-        adaptiveBgSolidColor = (Color.alpha(sampledBg) >= 180)
-                ? Color.argb(255, Color.red(sampledBg), Color.green(sampledBg), Color.blue(sampledBg))
-                : Color.TRANSPARENT;
-        splashCardColor = computeSplashSurfaceColor(sampledBg, isNight);
-
-        if (activeLayers != null && activeLayers.bgBitmap != null && !activeLayers.bgBitmap.isRecycled()) {
-            bgBitmapShader = new BitmapShader(activeLayers.bgBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            bgShaderPaint.setShader(bgBitmapShader);
-        } else {
-            bgBitmapShader = null;
-            bgShaderPaint.setShader(null);
-        }
+        // Strict solid pure black in dark mode and pure white in day mode.
+        adaptiveBgSolidColor = Color.TRANSPARENT;
+        splashCardColor = isNight ? Color.BLACK : Color.WHITE;
+        bgBitmapShader = null;
+        bgShaderPaint.setShader(null);
 
         backgroundScaleTarget = bgTarget;
         if (backgroundScaleTarget != null) {
@@ -416,26 +408,31 @@ public class LaunchTransitionView extends View {
             }
         }
 
-        // Foreground mark (or legacy circle) scales independently with subtle vertical Pixel parallax
+        // Foreground mark (or legacy circle) scales independently while strictly clipped to a crisp circle so logos never turn square.
         if (activeLayers != null && activeLayers.fgBitmap != null && !activeLayers.fgBitmap.isRecycled()) {
             float fgT = PIXEL_FG_SCALE_INTERP.getInterpolation(raw);
             float baseIconDia = Math.min(startW, startH);
-            float endIconDia = (activeLayers.isAdaptive ? 110f : 96f) * density;
+            float endIconDia = (activeLayers.isAdaptive ? 104f : 94f) * density;
             float currentVisualDia = lerp(baseIconDia, endIconDia, fgT);
             float drawSpan = activeLayers.isAdaptive ? (currentVisualDia * 1.5f) : currentVisualDia;
 
             // Gentle upward parallax peak mid-flight so foreground feels suspended above the expanding plate
-            float parallaxY = (float) Math.sin(Math.PI * fgT) * (-6f * density);
+            float parallaxY = (float) Math.sin(Math.PI * fgT) * (-5f * density);
             float cx = cardRect.centerX();
             float cy = cardRect.centerY() + parallaxY;
             float halfSpan = drawSpan * 0.5f;
             iconDstRect.set(cx - halfSpan, cy - halfSpan, cx + halfSpan, cy + halfSpan);
 
-            // Dissolve splash emblem smoothly between ~145ms and ~210ms so the incoming app UI never collides with a frozen icon ghost
-            int fgAlpha = (raw < 0.38f) ? 255 : Math.round(255f * (1f - clamp01((raw - 0.38f) / 0.17f)));
+            // Fade emblem smoothly while the incoming app window cross-dissolves in.
+            int fgAlpha = (raw < 0.46f) ? 255 : Math.round(255f * (1f - clamp01((raw - 0.46f) / 0.26f)));
             if (fgAlpha > 0) {
+                roundEmblemPath.reset();
+                roundEmblemPath.addCircle(cx, cy, currentVisualDia * 0.5f, Path.Direction.CW);
+                int saved = canvas.save();
+                canvas.clipPath(roundEmblemPath);
                 iconBitmapPaint.setAlpha(fgAlpha);
                 canvas.drawBitmap(activeLayers.fgBitmap, null, iconDstRect, iconBitmapPaint);
+                canvas.restoreToCount(saved);
             }
         }
     }

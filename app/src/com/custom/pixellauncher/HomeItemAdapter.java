@@ -58,11 +58,38 @@ public class HomeItemAdapter extends BaseAdapter {
     }
 
     public void setIconScale(float scale) {
-        float clamped = Math.max(0.75f, Math.min(1.25f, scale));
+        float clamped = Math.max(0.70f, Math.min(1.30f, scale));
         if (Math.abs(this.iconScale - clamped) > 0.01f) {
             this.iconScale = clamped;
             notifyDataSetChanged();
         }
+    }
+
+    public static int computeHomeIconSizePx(
+            Context context, int gridColumns, int cellHeight, boolean hideLabels, float iconScale) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int iconSize;
+        if (gridColumns <= 3) {
+            iconSize = Math.round(66 * density);
+        } else if (gridColumns == 4) {
+            iconSize = Math.round(60 * density);
+        } else if (gridColumns == 5) {
+            iconSize = Math.round(54 * density);
+        } else {
+            iconSize = Math.round(36 * density);
+        }
+        if (cellHeight > 0 && gridColumns <= 5) {
+            int maxIcon = Math.round(cellHeight * (hideLabels ? 0.78f : 0.66f));
+            if (maxIcon > 0 && iconSize > maxIcon) {
+                iconSize = maxIcon;
+            }
+        }
+        float clampedScale = Math.max(0.70f, Math.min(1.30f, iconScale));
+        iconSize = Math.max(Math.round(24 * density), Math.round(iconSize * clampedScale));
+        if (cellHeight > 0 && iconSize > cellHeight - Math.round(4 * density)) {
+            iconSize = Math.max(Math.round(24 * density), cellHeight - Math.round(4 * density));
+        }
+        return iconSize;
     }
 
     public void setHideLabels(boolean hide) {
@@ -169,31 +196,17 @@ public class HomeItemAdapter extends BaseAdapter {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        int iconSize;
         float textSize;
         if (gridColumns <= 3) {
-            iconSize = Math.round(66 * density);
             textSize = 13f;
         } else if (gridColumns == 4) {
-            iconSize = Math.round(60 * density);
             textSize = 12.5f;
         } else if (gridColumns == 5) {
-            iconSize = Math.round(54 * density);
             textSize = 11.5f;
         } else {
-            iconSize = Math.round(36 * density);
             textSize = 8.5f;
         }
-        if (cellHeight > 0 && gridColumns <= 5) {
-            int maxIcon = Math.round(cellHeight * (hideLabels ? 0.78f : 0.66f));
-            if (maxIcon > 0 && iconSize > maxIcon) {
-                iconSize = maxIcon;
-            }
-        }
-        iconSize = Math.max(Math.round(24 * density), Math.round(iconSize * iconScale));
-        if (cellHeight > 0 && iconSize > cellHeight - Math.round(4 * density)) {
-            iconSize = Math.max(Math.round(24 * density), cellHeight - Math.round(4 * density));
-        }
+        int iconSize = computeHomeIconSizePx(context, gridColumns, cellHeight, hideLabels, iconScale);
 
         View sizeTarget = holder.flIconContainer != null ? holder.flIconContainer : holder.ivIcon;
         ViewGroup.LayoutParams iconLp = sizeTarget.getLayoutParams();
@@ -219,6 +232,11 @@ public class HomeItemAdapter extends BaseAdapter {
         convertView.setTranslationX(0f);
         convertView.setTranslationY(0f);
         convertView.setBackground(null);
+        // Prevent recycled GridView cells from staying stuck at the 0.90f press-down spring scale.
+        UiMotion.resetIconScaleImmediate(sizeTarget);
+        if (holder.ivIcon != sizeTarget) {
+            UiMotion.resetIconScaleImmediate(holder.ivIcon);
+        }
         if (item != null) {
             holder.tvLabel.setVisibility(hideLabels ? View.GONE : View.VISIBLE);
             if (holder.flIconContainer != null) holder.flIconContainer.setVisibility(View.VISIBLE);

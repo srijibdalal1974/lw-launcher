@@ -96,7 +96,7 @@
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_sparkle"
+                android:src="@drawable/ic_tune"
                 android:tint="@color/icon_on_surface" />
         </FrameLayout>
     </LinearLayout>

@@ -509,13 +509,16 @@ public class MainActivity extends Activity {
     private int pendingPickerWidgetDropRow = 0;
     private boolean hasPendingPickerDropSpot = false;
 
+    private FloatingGlassPopup activeHoldPopup = null;
+    private int lastHomeCellHeightPx = 0;
+
     private static final long LONG_PRESS_EMPTY_HOLD_MS = 440L;
-    private static final long LONG_PRESS_ICON_HOLD_MS = 440L;
-    private static final long LONG_PRESS_DRAWER_HOLD_MS = 460L;
+    private static final long LONG_PRESS_ICON_HOLD_MS = 380L;
+    private static final long LONG_PRESS_DRAWER_HOLD_MS = 380L;
     private static final long LONG_PRESS_SPECIAL_HOLD_MS = 480L;
     private static final long LONG_PRESS_WIDGET_HOLD_MS = 460L;
-    private static final float DRAG_MOVE_THRESHOLD_ICON_DP = 28f;
-    private static final float DRAG_MOVE_THRESHOLD_SPECIAL_DP = 34f;
+    private static final float DRAG_MOVE_THRESHOLD_ICON_DP = 18f;
+    private static final float DRAG_MOVE_THRESHOLD_SPECIAL_DP = 30f;
     private static final float EDGE_SCROLL_MARGIN_DP = 28f;
     private static final long EDGE_SCROLL_HOLD_MS = 620L;
     private static final long EDGE_SCROLL_COOLDOWN_MS = 700L;
@@ -789,6 +792,13 @@ public class MainActivity extends Activity {
                 maybeRequestWeatherLocationPermission();
             }
         }, 700L);
+        AppUpdater.cleanupStaleCache(this);
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                AppUpdater.checkIfDue(MainActivity.this);
+            }
+        }, 4500L);
     }
 
     private void maybeRequestWeatherLocationPermission() {
@@ -1363,7 +1373,9 @@ public class MainActivity extends Activity {
                     int availH = gvH - ((rows - 1) * vSpacing);
                     if (availH > 0) {
                         int exactH = availH / rows;
+                        lastHomeCellHeightPx = exactH;
                         adapter.setCellHeight(exactH);
+                        renderDock();
                     }
                     renderWidgetsForPage(pageIdx);
                 }
@@ -1769,9 +1781,62 @@ public class MainActivity extends Activity {
         llDragPageChips.addView(dragChipDotsView);
     }
 
+    private void triggerLongPressHaptic(View view) {
+        boolean vibrated = false;
+        try {
+            android.os.Vibrator vib = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (vib != null && vib.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    vib.vibrate(android.os.VibrationEffect.createPredefined(
+                            android.os.VibrationEffect.EFFECT_HEAVY_CLICK));
+                    vibrated = true;
+                } else {
+                    vib.vibrate(android.os.VibrationEffect.createOneShot(24L, 210));
+                    vibrated = true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (!vibrated && view != null) {
+            try {
+                view.performHapticFeedback(
+                        HapticFeedbackConstants.LONG_PRESS,
+                        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void dismissActiveHoldPopupImmediate() {
+        FloatingGlassPopup p = activeHoldPopup;
+        activeHoldPopup = null;
+        if (p != null) {
+            try {
+                if (p.isShowing()) p.dismissImmediate();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void resetVisibleHomeIconScales() {
+        for (GridView gv : pageGridViews) {
+            if (gv == null) continue;
+            for (int c = 0; c < gv.getChildCount(); c++) {
+                View cell = gv.getChildAt(c);
+                if (cell != null) resetIconScaleTarget(cell);
+            }
+        }
+        for (ImageView iv : dockIcons) {
+            if (iv != null) UiMotion.resetIconScaleImmediate(iv);
+        }
+    }
+
     private void startDragItem(View view, LauncherItem item, int pageIdx, int position) {
+        startDragItemInternal(view, item, pageIdx, position, false, true);
+    }
+
+    private void startDragItemInternal(View view, LauncherItem item, int pageIdx, int position,
+                                       boolean fromDrawer, boolean showPopupNow) {
         if (isDragActive) return;
         if (item != null && isLayoutLocked() && pageIdx >= 0) {
+            triggerLongPressHaptic(view);
             if (item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
                 showPixelPopup(view, item.appInfo, pageIdx, position);
             } else if (item.type == LauncherItem.TYPE_FOLDER && item.folderInfo != null) {
@@ -1783,9 +1848,10 @@ public class MainActivity extends Activity {
             return;
         }
         hideCustomizationPanel();
+        dismissActiveHoldPopupImmediate();
         isDragActive = true;
         dragMoved = false;
-        dragStartedFromDrawer = false;
+        dragStartedFromDrawer = fromDrawer;
         resetLiveReorderTracking();
         clearPendingFolderDragState();
         activeDropZone = DROP_ZONE_NONE;
@@ -1802,17 +1868,26 @@ public class MainActivity extends Activity {
 
         Log.d("PixelDrag", "startDragItem: item=" + item.getLabel() + " page=" + pageIdx + " pos=" + position);
 
-        if (view != null) {
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        }
+        triggerLongPressHaptic(view);
         dispatchWorkspaceTouchCancel();
         resetIconScaleTarget(view);
+
+        // Pixel Launcher behavior: show menu immediately while holding, then dismiss seamlessly if user drags.
+        if (showPopupNow && item != null) {
+            View anchor = (view != null && view.isAttachedToWindow()) ? view : rootLayout;
+            if (fromDrawer && item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
+                activeHoldPopup = showPixelPopup(anchor, item.appInfo, -1, -1);
+            } else if (item.type == LauncherItem.TYPE_APP && item.appInfo != null) {
+                activeHoldPopup = showPixelPopup(anchor, item.appInfo, pageIdx, position);
+            } else if (item.type == LauncherItem.TYPE_FOLDER && item.folderInfo != null) {
+                activeHoldPopup = showFolderOptionsPopup(anchor, item.folderInfo, pageIdx, position);
+            }
+        }
     }
 
     private void startDragFromDrawer(View view, AppInfo app) {
         if (app == null || isDragActive) return;
-        startDragItem(view, new LauncherItem(app), -1, -1);
-        dragStartedFromDrawer = true;
+        startDragItemInternal(view, new LauncherItem(app), -1, -1, true, true);
     }
 
     private void startDragFromFolderPopup(View view, AppInfo app, FolderInfo folder,
@@ -1906,11 +1981,13 @@ public class MainActivity extends Activity {
 
     private void resetIconScaleTarget(View view) {
         if (view == null) return;
+        View flContainer = view.findViewById(R.id.fl_icon_container);
+        if (flContainer != null) UiMotion.resetIconScaleImmediate(flContainer);
         View iconTarget = view.findViewById(R.id.iv_app_icon);
-        View target = (iconTarget != null) ? iconTarget : view;
-        target.animate().cancel();
-        target.setScaleX(1.0f);
-        target.setScaleY(1.0f);
+        if (iconTarget != null) UiMotion.resetIconScaleImmediate(iconTarget);
+        if (flContainer == null && iconTarget == null) {
+            UiMotion.resetIconScaleImmediate(view);
+        }
         view.setPressed(false);
     }
 
@@ -1925,6 +2002,7 @@ public class MainActivity extends Activity {
 
     private void cancelUnmovedDrag() {
         if (!isDragActive || dragMoved) return;
+        dismissActiveHoldPopupImmediate();
         isDragActive = false;
         dragStartedFromDrawer = false;
         draggedSpecialItem = SPECIAL_ITEM_NONE;
@@ -2121,11 +2199,13 @@ public class MainActivity extends Activity {
     private void startDragDockApp(int slot, AppInfo app, View view) {
         if (isDragActive) return;
         if (isLayoutLocked()) {
+            triggerLongPressHaptic(view);
             showDockOptionsPopup(view, slot, app);
             dispatchWorkspaceTouchCancel();
             return;
         }
         hideCustomizationPanel();
+        dismissActiveHoldPopupImmediate();
         isDragActive = true;
         dragMoved = false;
         dragStartedFromDrawer = false;
@@ -2145,11 +2225,13 @@ public class MainActivity extends Activity {
 
         Log.d("PixelDrag", "startDragDockApp: slot=" + slot + " app=" + app.label);
 
-        if (view != null) {
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        }
+        triggerLongPressHaptic(view);
         dispatchWorkspaceTouchCancel();
         resetIconScaleTarget(view);
+
+        if (app != null) {
+            activeHoldPopup = showDockOptionsPopup(view, slot, app);
+        }
     }
 
     private boolean isTouchInsideView(View v, float rawX, float rawY) {
@@ -2226,6 +2308,7 @@ public class MainActivity extends Activity {
                 if (!dragMoved && dist > moveThresholdPx) {
                     dragMoved = true;
                     lastDragTouchX = ev.getRawX();
+                    dismissActiveHoldPopupImmediate();
 
                     if (dragStartedFromDrawer) {
                         closeAppDrawer();
@@ -3147,7 +3230,19 @@ public class MainActivity extends Activity {
                 return;
             }
             if (wasPendingFolderPopup) {
+                activeHoldPopup = null;
                 return;
+            }
+            // If menu was already popped immediately during hold, leave it open cleanly on release.
+            if (activeHoldPopup != null) {
+                boolean alreadyOpen = false;
+                try {
+                    alreadyOpen = activeHoldPopup.isShowing();
+                } catch (Throwable ignored) {}
+                activeHoldPopup = null;
+                if (alreadyOpen) {
+                    return;
+                }
             }
             if (fromDrawer && draggedItem != null && draggedItem.type == LauncherItem.TYPE_APP && draggedItem.appInfo != null) {
                 View anchor = (dragSourceView != null && dragSourceView.isAttachedToWindow()) ? dragSourceView : rootLayout;
@@ -3846,7 +3941,7 @@ public class MainActivity extends Activity {
         UiMotion.animatePopIn(popupView, pivotFracX, pivotFracY, startOffsetYDp);
     }
 
-    private void showPixelPopup(final View anchor, final AppInfo app, final int pageIndex, final int itemIndex) {
+    private FloatingGlassPopup showPixelPopup(final View anchor, final AppInfo app, final int pageIndex, final int itemIndex) {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_app_menu, null);
 
@@ -4154,6 +4249,7 @@ public class MainActivity extends Activity {
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
         animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
+        return popupWindow;
     }
 
     private boolean isAppUninstallable(String packageName) {
@@ -4191,7 +4287,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showFolderOptionsPopup(final View anchor, final FolderInfo folder, final int pageIndex, final int itemIndex) {
+    private FloatingGlassPopup showFolderOptionsPopup(final View anchor, final FolderInfo folder, final int pageIndex, final int itemIndex) {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_folder_options, null);
 
@@ -4350,6 +4446,7 @@ public class MainActivity extends Activity {
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
         animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
+        return popupWindow;
     }
 
     private void showFolderPopup(final View anchorView, final FolderInfo folder, final int pageIdx, final int itemIdx) {
@@ -7416,7 +7513,7 @@ public class MainActivity extends Activity {
                     }
                     View tvArtist = v.findViewWithTag("glance_media_artist");
                     if (tvArtist instanceof TextView) {
-                        ((TextView) tvArtist).setText(media.artist.isEmpty() ? "Playing now" : media.artist);
+                        ((TextView) tvArtist).setText(media.artist.isEmpty() ? (media.isPlaying ? "Playing now" : "Paused") : media.artist);
                         ((TextView) tvArtist).setTextColor(LauncherTheme.textSecondary(isNight));
                     }
                     View ivPrev = v.findViewWithTag("glance_media_prev");
@@ -7979,28 +8076,39 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        if (displaced.isEmpty()) return;
+
+        boolean addedAnyPage = false;
         for (LauncherItem item : displaced) {
-            int freeSlot = -1;
-            for (int s = 0; s < pageList.size(); s++) {
-                if (pageList.get(s) == null) {
+            boolean placed = false;
+            // First try free non-widget slots on the same page, then pack sequentially onto subsequent existing pages
+            for (int targetPage = pageIdx; targetPage < pages.size() && !placed; targetPage++) {
+                List<LauncherItem> targetList = pages.get(targetPage);
+                for (int s = 0; s < targetList.size(); s++) {
+                    if (targetList.get(s) != null) continue;
                     int cc = s % cols;
                     int rr = s / cols;
-                    boolean inNewRect = (cc >= col && cc < col + spanCols && rr >= row && rr < row + spanRows);
-                    if (!inNewRect && !isCellOccupiedByOverlay(pageIdx, cc, rr, -1, false)) {
-                        freeSlot = s;
+                    boolean inNewRect = (targetPage == pageIdx)
+                            && (cc >= col && cc < col + spanCols && rr >= row && rr < row + spanRows);
+                    if (!inNewRect && !isCellOccupiedByOverlay(targetPage, cc, rr, -1, false)) {
+                        targetList.set(s, item);
+                        placed = true;
                         break;
                     }
                 }
             }
-            if (freeSlot != -1) {
-                pageList.set(freeSlot, item);
-            } else {
-                int np = addNewPage();
-                pages.get(np).set(0, item);
+            if (!placed) {
+                // Only allocate a brand-new page when all existing pages from pageIdx onward are full;
+                // subsequent displaced items will pack into this same new page before allocating another.
+                List<LauncherItem> newPage = createEmptyPage();
+                newPage.set(0, item);
+                pages.add(newPage);
+                addedAnyPage = true;
             }
         }
-        if (!displaced.isEmpty()) {
-            savePages();
+        savePages();
+        if (addedAnyPage) {
+            setupPagesLayout();
         }
     }
 
@@ -8466,7 +8574,36 @@ public class MainActivity extends Activity {
                             startSpanC = pw.spanCols;
                             startSpanR = pw.spanRows;
                             return true;
-                        } else if (act == MotionEvent.ACTION_MOVE || act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                        } else if (act == MotionEvent.ACTION_CANCEL) {
+                            if (hsvHomePages != null) hsvHomePages.setDragBlocked(false);
+                            if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(false);
+                            pw.col = startCol;
+                            pw.row = startRow;
+                            pw.spanCols = startSpanC;
+                            pw.spanRows = startSpanR;
+                            int[] rb = computeOverlayCellBounds(gv, pw.col, pw.row, pw.spanCols, pw.spanRows);
+                            FrameLayout.LayoutParams wlp = new FrameLayout.LayoutParams(rb[2], rb[3]);
+                            wlp.leftMargin = rb[0];
+                            wlp.topMargin = rb[1];
+                            wrapper.setLayoutParams(wlp);
+                            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(rb[2], rb[3]);
+                            rlp.leftMargin = rb[0];
+                            rlp.topMargin = rb[1];
+                            frame.setLayoutParams(rlp);
+                            for (int k = 0; k < edgeKnobs.length; k++) {
+                                if (edgeKnobs[k] != null) {
+                                    positionResizeKnob(edgeKnobs[k], k, rb[0], rb[1], rb[2], rb[3], touchPx);
+                                }
+                            }
+                            positionWidgetActionBar(actionBar, overlay, rb[0], rb[1], rb[2], rb[3], barW, barH, density);
+                            pillSpanDone.setText("Done (" + pw.spanCols + "×" + pw.spanRows + ")");
+                            if (wrapper instanceof WidgetStackHelper.WidgetStackFrame) {
+                                int wDp = Math.max(40, Math.round(rb[2] / density));
+                                int hDp = Math.max(40, Math.round(rb[3] / density));
+                                updateHostedWidgetViewSizes((WidgetStackHelper.WidgetStackFrame) wrapper, wDp, hDp);
+                            }
+                            return true;
+                        } else if (act == MotionEvent.ACTION_MOVE || act == MotionEvent.ACTION_UP) {
                             int dCols = Math.round((ev.getRawX() - downRawX) / gCellW);
                             int dRows = Math.round((ev.getRawY() - downRawY) / gCellH);
                             int newCol = startCol, newRow = startRow, newSpanC = startSpanC, newSpanR = startSpanR;
@@ -8517,7 +8654,7 @@ public class MainActivity extends Activity {
                                     updateHostedWidgetViewSizes((WidgetStackHelper.WidgetStackFrame) wrapper, wDp, hDp);
                                 }
                             }
-                            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                            if (act == MotionEvent.ACTION_UP) {
                                 if (hsvHomePages != null) hsvHomePages.setDragBlocked(false);
                                 if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(false);
                                 updateWidgetPlacement(pw.id, pw.page, pw.col, pw.row, pw.spanCols, pw.spanRows);
@@ -8531,14 +8668,7 @@ public class MainActivity extends Activity {
                                 }
                                 updatePageDots(currentPage);
                                 if (pages.size() != pagesBefore) {
-                                    overlay.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            if (!isDestroyed() && !isFinishing()) {
-                                                refreshAllPages();
-                                            }
-                                        }
-                                    });
+                                    scrollToPage(currentPage);
                                 }
                             }
                             return true;
@@ -9674,10 +9804,28 @@ public class MainActivity extends Activity {
             }
         }
 
+        int dockIconSize = HomeItemAdapter.computeHomeIconSizePx(
+                this, getGridColumns(), lastHomeCellHeightPx, isHideHomeLabelsEnabled(), getSavedIconScale());
+        int maxDockPx = Math.round(62 * density);
+        if (llDockIcons != null && llDockIcons.getHeight() > Math.round(32 * density)) {
+            maxDockPx = Math.min(maxDockPx, llDockIcons.getHeight() - Math.round(8 * density));
+        }
+        dockIconSize = Math.max(Math.round(32 * density), Math.min(maxDockPx, dockIconSize));
+
         for (int i = 0; i < 5; i++) {
             ImageView iv = dockIcons[i];
             View dot = dockDots[i];
             if (iv == null) continue;
+            UiMotion.resetIconScaleImmediate(iv);
+            if (iv.getParent() instanceof FrameLayout) {
+                View iconBox = (View) iv.getParent();
+                ViewGroup.LayoutParams boxLp = iconBox.getLayoutParams();
+                if (boxLp != null && (boxLp.width != dockIconSize || boxLp.height != dockIconSize)) {
+                    boxLp.width = dockIconSize;
+                    boxLp.height = dockIconSize;
+                    iconBox.setLayoutParams(boxLp);
+                }
+            }
 
             AppInfo pinned = (i < dockApps.size()) ? dockApps.get(i) : null;
             AppInfo app = pinned != null ? pinned : dockSuggestedApps[i];
@@ -9839,7 +9987,7 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private void showDockOptionsPopup(final View anchor, final int slot, final AppInfo currentApp) {
+    private FloatingGlassPopup showDockOptionsPopup(final View anchor, final int slot, final AppInfo currentApp) {
         LayoutInflater inflater = LayoutInflater.from(this);
         final View popupView = inflater.inflate(R.layout.popup_dock_menu, null);
 
@@ -9885,7 +10033,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onClick(View v) {
                     popupWindow.dismiss();
-                    startDragItem(anchor, new LauncherItem(currentApp), -1, -1);
+                    startDragItemInternal(anchor, new LauncherItem(currentApp), -1, -1, false, false);
                 }
             });
         } else {
@@ -9972,6 +10120,7 @@ public class MainActivity extends Activity {
 
         popupWindow.showAtLocation(rootLayout, Gravity.NO_GRAVITY, x, y);
         animateAnchoredPopupIn(popupView, anchor, x, y, popupW, popupWindow);
+        return popupWindow;
     }
 
     private void showAppPickerDialog(final int slot) {
@@ -10135,7 +10284,7 @@ public class MainActivity extends Activity {
                             wallOff, LawnchairPrefsHelper.isWallpaperScrollEnabled(MainActivity.this),
                             lastDrawerOpenFraction, scrollTilt);
                     if (drawerSearchLiveBackdrop != null) {
-                        drawerSearchLiveBackdrop.requestCaptureNow(false);
+                        drawerSearchLiveBackdrop.markDirty();
                     }
                 }
             });
@@ -12222,6 +12371,7 @@ public class MainActivity extends Activity {
         }
         LiquidGlassEngine.ensureWallpaperLoadedAsync(this);
         if (drawerSearchBar != null && LauncherTheme.isLiquidGlassIos(this) && drawerSearchLiveBackdrop != null) {
+            drawerSearchLiveBackdrop.detach();
             drawerSearchLiveBackdrop = new LiquidGlassEngine.LiveRegionBackdrop(
                     drawerSearchBar,
                     lvApps,
@@ -12347,6 +12497,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AppUpdater.setForegroundActivity(this);
+        AppUpdater.maybeResumePendingInstall(this);
         pendingDrawerCollapseOnStop = false;
         if (pendingDiscoverCollapseOnStop) {
             pendingDiscoverCollapseOnStop = false;
@@ -12384,6 +12536,7 @@ public class MainActivity extends Activity {
             rootLayout.requestApplyInsets();
         }
         if (hasLoadedInitialWorkspace) {
+            resetVisibleHomeIconScales();
             applyAllHomeSettingsFromPrefs();
             syncPrivateProfileStateWithSystem(false);
             refreshPredictionsAndDockUi();
@@ -12391,6 +12544,12 @@ public class MainActivity extends Activity {
                 ensureThemedIconsReadyAsync();
             }
             scheduleInstalledAppsRefresh(true, 100L);
+            mainHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    AppUpdater.checkIfDue(MainActivity.this);
+                }
+            }, 1500L);
         }
     }
 
@@ -12407,6 +12566,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        AppUpdater.clearForegroundActivity(this);
         LiquidGlassEngine.stopGyroscopeListening(this);
     }
 
@@ -12455,6 +12615,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        AppUpdater.dismissIfOwnedBy(this);
         PixelNotificationListener.removeListener(notificationUpdateListener);
         if (atAGlanceEngine != null) {
             atAGlanceEngine.release();
@@ -14410,6 +14571,7 @@ public class MainActivity extends Activity {
             a.setTwoLineLabels(twoLines);
             a.setIconShadow(iconShadow);
         }
+        renderDock();
         if (appAdapter != null) {
             appAdapter.setNumColumns(drawerCols);
             appAdapter.setIconScale(drawerScale);

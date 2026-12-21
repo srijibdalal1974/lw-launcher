@@ -155,8 +155,8 @@ public final class GlassWidgetPickerHelper {
         if (win != null) {
             win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             int style = LauncherTheme.getActiveSurfaceStyle(activity);
-            float blurDp = (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) ? 42f
-                    : (style == LauncherTheme.SURFACE_LIQUID_GLASS ? 32f : 12f);
+            float blurDp = (style == LauncherTheme.SURFACE_LIQUID_GLASS_IOS) ? 18f
+                    : (style == LauncherTheme.SURFACE_LIQUID_GLASS ? 14f : 8f);
             UiMotion.setDialogBlurBehindDp(win, blurDp);
             DisplayRefreshHelper.applyWindowRefreshPreference(win, activity, true);
         }
@@ -281,6 +281,8 @@ public final class GlassWidgetPickerHelper {
             private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.Paint rimP = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             private final android.graphics.RectF r = new android.graphics.RectF();
+            private Drawable cachedTrackBg = null;
+            private int cachedStyle = -999;
 
             @Override
             public void draw(android.graphics.Canvas canvas) {
@@ -288,16 +290,18 @@ public final class GlassWidgetPickerHelper {
                 int styleNow = LauncherTheme.getActiveSurfaceStyle(activity);
                 boolean isGlass = LauncherTheme.isLiquidGlass(styleNow);
                 boolean isIos = (styleNow == LauncherTheme.SURFACE_LIQUID_GLASS_IOS);
-                Drawable trackBg;
-                if (isIos && iosModePillLens != null) {
-                    trackBg = iosModePillLens;
-                } else if (isGlass) {
-                    trackBg = LauncherTheme.makeLiquidGlassDrawable(activity, isNight, 28f * density, 28f * density, 0.95f * density, false);
-                } else {
-                    trackBg = LauncherTheme.makeRoundedRectDrawable(isNight ? 0xF7272933 : 0xFAFFFFFF, Color.TRANSPARENT, 28f * density, 0f);
+                if (cachedTrackBg == null || cachedStyle != styleNow) {
+                    cachedStyle = styleNow;
+                    if (isIos && iosModePillLens != null) {
+                        cachedTrackBg = iosModePillLens;
+                    } else if (isGlass) {
+                        cachedTrackBg = LauncherTheme.makeLiquidGlassDrawable(activity, isNight, 28f * density, 28f * density, 0.95f * density, false);
+                    } else {
+                        cachedTrackBg = LauncherTheme.makeRoundedRectDrawable(isNight ? 0xF7272933 : 0xFAFFFFFF, Color.TRANSPARENT, 28f * density, 0f);
+                    }
                 }
-                trackBg.setBounds(getBounds());
-                trackBg.draw(canvas);
+                cachedTrackBg.setBounds(getBounds());
+                cachedTrackBg.draw(canvas);
 
                 if (btnFeatured == null || btnBrowse == null) return;
                 int fL = btnFeatured.getLeft();
@@ -421,7 +425,9 @@ public final class GlassWidgetPickerHelper {
                             if (modeCondense != null) modeCondense.setCondensed(false);
                         }
                     }
-                    if (modeLiveBackdrop != null) modeLiveBackdrop.requestCaptureNow(false);
+                    if (modeLiveBackdrop != null) {
+                        modeLiveBackdrop.markDirty();
+                    }
                 }
             });
         }
@@ -467,7 +473,7 @@ public final class GlassWidgetPickerHelper {
                             gridCols, gridRows, isNight, density, callback);
                     enteringView = llFeatured;
                 }
-                LauncherTheme.applySystemFontToViewTree(activity, sheetRoot);
+                LauncherTheme.applySystemFontToViewTree(activity, enteringView);
 
                 float targetPillF = isBrowseMode[0] ? 1f : 0f;
                 if (pillSpring[0] != null) pillSpring[0].cancel();

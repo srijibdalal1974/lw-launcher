@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.provider.Settings;
@@ -63,6 +64,8 @@ public class PixelNotificationListener extends NotificationListenerService {
         }
     }
 
+    public static final long INACTIVE_MEDIA_TIMEOUT_MS = 10L * 60L * 1000L;
+
     public static final class MediaNowPlaying {
         public final String packageName;
         public final String title;
@@ -70,15 +73,18 @@ public class PixelNotificationListener extends NotificationListenerService {
         public final boolean isPlaying;
         public final Bitmap albumArt;
         public final PendingIntent contentIntent;
+        public final long expiresAtElapsedMs;
 
         MediaNowPlaying(String packageName, String title, String artist,
-                        boolean isPlaying, Bitmap albumArt, PendingIntent contentIntent) {
+                        boolean isPlaying, Bitmap albumArt, PendingIntent contentIntent,
+                        long expiresAtElapsedMs) {
             this.packageName = packageName;
             this.title = title != null ? title : "";
             this.artist = artist != null ? artist : "";
             this.isPlaying = isPlaying;
             this.albumArt = albumArt;
             this.contentIntent = contentIntent;
+            this.expiresAtElapsedMs = expiresAtElapsedMs;
         }
     }
 
@@ -104,6 +110,22 @@ public class PixelNotificationListener extends NotificationListenerService {
     private static volatile MediaNowPlaying activeMedia = null;
     private static volatile OngoingTimerInfo activeTimer = null;
     private static volatile MediaController activeMediaController = null;
+    private static volatile MediaSession.Token trackedPausedToken = null;
+    private static volatile long trackedPausedSinceElapsedMs = 0L;
+    private static final Runnable MEDIA_EXPIRE_RUNNABLE = new Runnable() {
+        @Override
+        public void run() {
+            MediaNowPlaying current = activeMedia;
+            if (current != null && current.expiresAtElapsedMs > 0L) {
+                long now = SystemClock.elapsedRealtime();
+                if (now >= current.expiresAtElapsedMs) {
+                    clearMediaSession();
+                } else {
+                    MAIN_HANDLER.postDelayed(this, Math.max(250L, current.expiresAtElapsedMs - now));
+                }
+            }
+        }
+    };
     private static final MediaController.Callback MEDIA_CALLBACK = new MediaController.Callback() {
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
@@ -210,8 +232,48 @@ public class PixelNotificationListener extends NotificationListenerService {
         }
     }
 
+    static boolean isActivePlaybackState(int state) {
+        return state == PlaybackState.STATE_PLAYING
+                || state == PlaybackState.STATE_BUFFERING
+                || state == PlaybackState.STATE_FAST_FORWARDING
+                || state == PlaybackState.STATE_REWINDING
+                || state == PlaybackState.STATE_SKIPPING_TO_NEXT
+                || state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
+                || state == PlaybackState.STATE_CONNECTING;
+    }
+
+    static boolean isClearedPlaybackState(int state) {
+        return state == PlaybackState.STATE_NONE
+                || state == PlaybackState.STATE_STOPPED
+                || state == PlaybackState.STATE_ERROR;
+    }
+
+    static long computeRemainingMediaTimeoutMs(
+            int state, long lastUpdateElapsedMs, long fallbackPausedSinceElapsedMs,
+            long nowElapsedMs, long timeoutMs) {
+        if (isActivePlaybackState(state)) {
+            return -1L;
+        }
+        if (isClearedPlaybackState(state)) {
+            return 0L;
+        }
+        long ageMs = 0L;
+        if (lastUpdateElapsedMs > 0L && lastUpdateElapsedMs <= nowElapsedMs) {
+            ageMs = nowElapsedMs - lastUpdateElapsedMs;
+        } else if (fallbackPausedSinceElapsedMs > 0L && fallbackPausedSinceElapsedMs <= nowElapsedMs) {
+            ageMs = nowElapsedMs - fallbackPausedSinceElapsedMs;
+        }
+        return Math.max(0L, timeoutMs - ageMs);
+    }
+
     public static MediaNowPlaying getActiveMedia() {
-        return activeMedia;
+        MediaNowPlaying m = activeMedia;
+        if (m != null && m.expiresAtElapsedMs > 0L && SystemClock.elapsedRealtime() >= m.expiresAtElapsedMs) {
+            activeMedia = null;
+            MAIN_HANDLER.removeCallbacks(MEDIA_EXPIRE_RUNNABLE);
+            return null;
+        }
+        return m;
     }
 
     public static OngoingTimerInfo getActiveTimer() {
@@ -258,31 +320,63 @@ public class PixelNotificationListener extends NotificationListenerService {
     }
 
     private static void clearMediaSession() {
+        MAIN_HANDLER.removeCallbacks(MEDIA_EXPIRE_RUNNABLE);
         MediaController prev = activeMediaController;
         activeMediaController = null;
+        trackedPausedToken = null;
+        trackedPausedSinceElapsedMs = 0L;
         if (prev != null) {
             try { prev.unregisterCallback(MEDIA_CALLBACK); } catch (Throwable ignored) {}
         }
-        activeMedia = null;
-        dispatchListeners();
+        if (activeMedia != null) {
+            activeMedia = null;
+            dispatchListeners();
+        }
     }
 
     private static void refreshMediaFromController() {
+        MAIN_HANDLER.removeCallbacks(MEDIA_EXPIRE_RUNNABLE);
         MediaController mc = activeMediaController;
         if (mc == null) {
-            activeMedia = null;
-            dispatchListeners();
+            trackedPausedToken = null;
+            trackedPausedSinceElapsedMs = 0L;
+            if (activeMedia != null) {
+                activeMedia = null;
+                dispatchListeners();
+            }
             return;
         }
         try {
             PlaybackState ps = mc.getPlaybackState();
             int st = ps != null ? ps.getState() : PlaybackState.STATE_NONE;
-            if (st == PlaybackState.STATE_NONE || st == PlaybackState.STATE_STOPPED) {
-                activeMedia = null;
-                dispatchListeners();
+            long nowElapsed = SystemClock.elapsedRealtime();
+            long lastUpdateElapsed = ps != null ? ps.getLastPositionUpdateTime() : 0L;
+            MediaSession.Token tok = mc.getSessionToken();
+
+            boolean playing = isActivePlaybackState(st);
+            if (playing) {
+                trackedPausedToken = null;
+                trackedPausedSinceElapsedMs = 0L;
+            } else if (!isClearedPlaybackState(st)) {
+                if (tok == null || !tok.equals(trackedPausedToken) || trackedPausedSinceElapsedMs <= 0L) {
+                    trackedPausedToken = tok;
+                    trackedPausedSinceElapsedMs = nowElapsed;
+                }
+            }
+
+            long remainingMs = computeRemainingMediaTimeoutMs(
+                    st, lastUpdateElapsed, trackedPausedSinceElapsedMs, nowElapsed, INACTIVE_MEDIA_TIMEOUT_MS);
+            if (remainingMs == 0L) {
+                trackedPausedToken = null;
+                trackedPausedSinceElapsedMs = 0L;
+                if (activeMedia != null) {
+                    activeMedia = null;
+                    dispatchListeners();
+                }
                 return;
             }
-            boolean playing = (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING);
+
+            long expiresAtElapsed = (remainingMs > 0L) ? (nowElapsed + remainingMs) : 0L;
             MediaMetadata md = mc.getMetadata();
             String title = "";
             String artist = "";
@@ -304,8 +398,11 @@ public class PixelNotificationListener extends NotificationListenerService {
                     }
                 }
             }
-            if (title.isEmpty()) title = "Playing Audio";
-            activeMedia = new MediaNowPlaying(mc.getPackageName(), title, artist, playing, art, mc.getSessionActivity());
+            if (title.isEmpty()) title = playing ? "Playing Audio" : "Paused Audio";
+            activeMedia = new MediaNowPlaying(mc.getPackageName(), title, artist, playing, art, mc.getSessionActivity(), expiresAtElapsed);
+            if (remainingMs > 0L) {
+                MAIN_HANDLER.postDelayed(MEDIA_EXPIRE_RUNNABLE, Math.max(250L, remainingMs));
+            }
             dispatchListeners();
         } catch (Throwable ignored) {}
     }
@@ -375,11 +472,9 @@ public class PixelNotificationListener extends NotificationListenerService {
         try {
             StatusBarNotification[] active = getActiveNotifications();
             ConcurrentHashMap<String, NotificationSummary> next = new ConcurrentHashMap<>();
-            MediaSession.Token foundToken = null;
-            PendingIntent mediaFallbackIntent = null;
-            String mediaFallbackPkg = "";
-            String mediaFallbackTitle = "";
-            String mediaFallbackArtist = "";
+            MediaSession.Token bestToken = null;
+            int bestPriority = 0; // 2 = playing/buffering, 1 = non-expired paused, 0 = none/expired
+            long nowElapsed = SystemClock.elapsedRealtime();
             OngoingTimerInfo foundTimer = null;
 
             if (active != null) {
@@ -393,17 +488,16 @@ public class PixelNotificationListener extends NotificationListenerService {
                     if (n == null) continue;
                     Bundle extras = n.extras;
 
-                    // Detect live MediaSession notifications
+                    // Detect live MediaSession notifications; prefer playing over non-expired paused
                     if (extras != null && extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
                         Object tokObj = extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
-                        if (tokObj instanceof MediaSession.Token && foundToken == null) {
-                            foundToken = (MediaSession.Token) tokObj;
-                            mediaFallbackIntent = n.contentIntent;
-                            mediaFallbackPkg = pkg;
-                            CharSequence mt = extras.getCharSequence(Notification.EXTRA_TITLE);
-                            CharSequence ma = extras.getCharSequence(Notification.EXTRA_TEXT);
-                            mediaFallbackTitle = mt != null ? mt.toString().trim() : "";
-                            mediaFallbackArtist = ma != null ? ma.toString().trim() : "";
+                        if (tokObj instanceof MediaSession.Token) {
+                            MediaSession.Token candTok = (MediaSession.Token) tokObj;
+                            int candPriority = evaluateMediaCandidatePriority(candTok, nowElapsed);
+                            if (candPriority > bestPriority) {
+                                bestPriority = candPriority;
+                                bestToken = candTok;
+                            }
                         }
                     }
 
@@ -446,24 +540,34 @@ public class PixelNotificationListener extends NotificationListenerService {
             }
 
             activeTimer = foundTimer;
-            syncActiveMediaController(foundToken, mediaFallbackPkg, mediaFallbackTitle, mediaFallbackArtist, mediaFallbackIntent);
+            syncActiveMediaController(bestToken);
             SUMMARY_MAP.clear();
             SUMMARY_MAP.putAll(next);
             notifyListeners();
         } catch (Throwable ignored) {}
     }
 
-    private void syncActiveMediaController(
-            MediaSession.Token token, String pkg, String title, String artist, PendingIntent intent) {
-        if (token == null) {
-            if (activeMediaController != null || activeMedia != null) {
-                MediaController old = activeMediaController;
-                activeMediaController = null;
-                if (old != null) {
-                    try { old.unregisterCallback(MEDIA_CALLBACK); } catch (Throwable ignored) {}
-                }
-                activeMedia = null;
+    private int evaluateMediaCandidatePriority(MediaSession.Token token, long nowElapsed) {
+        try {
+            MediaController probe = new MediaController(getApplicationContext(), token);
+            PlaybackState ps = probe.getPlaybackState();
+            int st = ps != null ? ps.getState() : PlaybackState.STATE_NONE;
+            if (isActivePlaybackState(st)) {
+                return 2;
             }
+            long fallbackPaused = token.equals(trackedPausedToken) ? trackedPausedSinceElapsedMs : 0L;
+            long lastUpdate = ps != null ? ps.getLastPositionUpdateTime() : 0L;
+            long remainingMs = computeRemainingMediaTimeoutMs(
+                    st, lastUpdate, fallbackPaused, nowElapsed, INACTIVE_MEDIA_TIMEOUT_MS);
+            return remainingMs > 0L ? 1 : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private void syncActiveMediaController(MediaSession.Token token) {
+        if (token == null) {
+            clearMediaSession();
             return;
         }
         try {
@@ -477,10 +581,9 @@ public class PixelNotificationListener extends NotificationListenerService {
                 activeMediaController = nextMc;
             }
             refreshMediaFromController();
-            if (activeMedia == null && !title.isEmpty()) {
-                activeMedia = new MediaNowPlaying(pkg, title, artist, true, null, intent);
-            }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            clearMediaSession();
+        }
     }
 
     private void notifyListeners() {

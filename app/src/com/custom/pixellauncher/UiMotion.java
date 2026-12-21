@@ -200,6 +200,21 @@ public final class UiMotion {
         return handle;
     }
 
+    public static void resetIconScaleImmediate(View target) {
+        if (target == null) return;
+        target.setTag(TAG_PRESS_DOWN_COORDS, null);
+        Object oldTag = target.getTag(TAG_SCALE_ANIMATOR);
+        target.setTag(TAG_SCALE_ANIMATOR, null);
+        if (oldTag instanceof SpringHandle) {
+            ((SpringHandle) oldTag).cancel();
+        } else if (oldTag instanceof ValueAnimator) {
+            ((ValueAnimator) oldTag).cancel();
+        }
+        target.animate().cancel();
+        if (target.getScaleX() != 1.0f) target.setScaleX(1.0f);
+        if (target.getScaleY() != 1.0f) target.setScaleY(1.0f);
+    }
+
     public static void handleIconPressMotion(final View iconTarget, MotionEvent event) {
         if (iconTarget == null || event == null) return;
         int action = event.getActionMasked();
@@ -432,12 +447,13 @@ public final class UiMotion {
             if (ao != null) {
                 if (Build.VERSION.SDK_INT >= 33) {
                     try {
-                        ActivityOptions.class.getMethod("setSplashScreenStyle", int.class).invoke(ao, 1);
+                        // SPLASH_SCREEN_STYLE_SOLID_COLOR (0) avoids a competing system icon zoom after LaunchTransitionView.
+                        ActivityOptions.class.getMethod("setSplashScreenStyle", int.class).invoke(ao, 0);
                     } catch (Throwable ignored) {}
                 }
                 opts = ao.toBundle();
                 if (opts != null && Build.VERSION.SDK_INT >= 31) {
-                    opts.putInt("android.activity.splashScreenStyle", 1);
+                    opts.putInt("android.activity.splashScreenStyle", 0);
                 }
             }
         } catch (Throwable ignored) {}
